@@ -463,7 +463,14 @@ def bank_uncleared(company=None, account=None, from_date=None, to_date=None, sea
           ON jea.parent=je.name AND jea.account=%(a)s
         WHERE {' AND '.join(je_c)} GROUP BY je.name
     """
-    agg = frappe.db.sql(f"SELECT COUNT(*) n, COALESCE(SUM(ABS(t.amount)),0) v FROM ({union}) t", p, as_dict=True)[0]
+    # Debit (money in) and credit (money out) over everything the filter matches,
+    # not only the loaded page, so the totals hold when the list is truncated.
+    agg = frappe.db.sql(
+        f"""SELECT COUNT(*) n, COALESCE(SUM(ABS(t.amount)),0) v,
+                   COALESCE(SUM(CASE WHEN t.amount > 0 THEN t.amount END),0) dr,
+                   COALESCE(SUM(CASE WHEN t.amount < 0 THEN -t.amount END),0) cr,
+                   SUM(t.amount > 0) n_dr, SUM(t.amount < 0) n_cr
+            FROM ({union}) t""", p, as_dict=True)[0]
     rows = frappe.db.sql(
         f"SELECT * FROM ({union}) t ORDER BY t.date DESC, t.voucher DESC LIMIT %(lim)s OFFSET %(off)s",
         p, as_dict=True)
@@ -490,6 +497,8 @@ def bank_uncleared(company=None, account=None, from_date=None, to_date=None, sea
         carry_n = int(cp[0] or 0) + int(cj[0] or 0)
         carry_v = flt(cp[1]) + flt(cj[1])
     return {"rows": rows, "total": int(agg.n or 0), "value": flt(agg.v), "start": st, "page_size": ps,
+            "debit": round(flt(agg.dr), 2), "credit": round(flt(agg.cr), 2),
+            "debit_n": int(agg.n_dr or 0), "credit_n": int(agg.n_cr or 0),
             "carryover_n": carry_n, "carryover_v": round(carry_v, 2)}
 
 

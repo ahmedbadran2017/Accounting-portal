@@ -87,6 +87,13 @@
         </div>
       </div>
 
+      <!-- Totals of everything the current filter matches (account, dates, search),
+           not only the rows loaded on screen. -->
+      <div v-if="!loading && live && total" class="flex items-center gap-x-6 gap-y-1 flex-wrap px-4 py-2.5 border-b border-line-hair">
+        <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Total debit (in)", "إجمالي المدين (وارد)", "Total débit (entrées)") }}</div><div class="text-[15px] font-bold tnum text-success-dark">+{{ fmt(sums.debit) }} <span class="text-[11px] font-normal text-ink-muted">· {{ sums.debit_n.toLocaleString() }}</span></div></div>
+        <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Total credit (out)", "إجمالي الدائن (صادر)", "Total crédit (sorties)") }}</div><div class="text-[15px] font-bold tnum text-sale">−{{ fmt(sums.credit) }} <span class="text-[11px] font-normal text-ink-muted">· {{ sums.credit_n.toLocaleString() }}</span></div></div>
+        <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Net", "الصافي", "Net") }}</div><div class="text-[15px] font-bold tnum" :class="sums.debit - sums.credit < 0 ? 'text-sale' : ''">{{ fmt(sums.debit - sums.credit) }}</div></div>
+      </div>
       <TableToolbar :t="tt" filename="bankrec" />
       <div v-if="loading" class="px-1"><TableLoading :rows="6" /></div>
       <div v-else class="overflow-x-auto">
@@ -201,6 +208,8 @@ const loadErr = ref("");
 const view = ref("rec");
 const clearDate = ref("");
 const carryover = ref({ n: 0, v: 0 });
+const NO_SUMS = { debit: 0, credit: 0, debit_n: 0, credit_n: 0 };
+const sums = ref({ ...NO_SUMS });
 function showAllTime() { fyc.selected.value = "all"; }
 
 // statement-import history (the workbench sessions)
@@ -244,10 +253,12 @@ async function loadRows() {
     rows.value = Array.isArray(res) ? res : (res?.rows || []);
     total.value = Array.isArray(res) ? rows.value.length : (res?.total || rows.value.length);
     carryover.value = Array.isArray(res) ? { n: 0, v: 0 } : { n: res?.carryover_n || 0, v: res?.carryover_v || 0 };
+    sums.value = Array.isArray(res) ? { ...NO_SUMS } : { debit: res?.debit || 0, credit: res?.credit || 0,
+      debit_n: res?.debit_n || 0, credit_n: res?.credit_n || 0 };
     live.value = true;
   // A reconciliation screen must never show invented rows: a failed load reads
   // as "nothing outstanding", which is the one wrong answer that looks clean.
-  } catch (e) { rows.value = []; total.value = 0; carryover.value = { n: 0, v: 0 }; live.value = false;
+  } catch (e) { rows.value = []; total.value = 0; carryover.value = { n: 0, v: 0 }; sums.value = { ...NO_SUMS }; live.value = false;
     loadErr.value = String(e?.message || e).slice(0, 180); }
   finally { loading.value = false; }
 }
