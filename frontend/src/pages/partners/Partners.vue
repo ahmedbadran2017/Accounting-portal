@@ -82,11 +82,38 @@
                 <span v-else class="jp-live" dir="ltr">{{ periodRange }}</span>
               </div>
               <div class="jp-hero-num" dir="ltr">{{ n(P.orders) }}</div>
-              <div class="jp-hero-chips">
-                <span v-for="c in (P.compare || [])" :key="c.k" class="jp-chip" :class="tone(c.pct)"><b dir="ltr">{{ arrow(c.pct) }}</b> {{ COMPARE[c.k] ? COMPARE[c.k]() : c.k }}</span>
+              <!-- Orders, sales and average order side by side against the same
+                   comparisons: the push is a bigger basket, not more orders, so
+                   the count alone no longer says whether the day went well. -->
+              <div v-if="(P.compare || []).length" class="jp-cmp">
+                <table>
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <th>{{ P.live ? L("دلوقتي", "Now") : (PERIOD_TITLE[P.key || "today"]()) }}</th>
+                      <th v-for="c in P.compare" :key="c.k">{{ CMP_HEAD[c.k] ? CMP_HEAD[c.k]() : c.k }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="lead">
+                      <td>{{ L("المبيعات", "Sales") }} <small>{{ MAD }}</small></td>
+                      <td dir="ltr"><b>{{ n(P.orders_value) }}</b></td>
+                      <td v-for="c in P.compare" :key="c.k" dir="ltr"><span>{{ n(c.prev_value) }}</span><em class="jp-chip" :class="tone(c.pct_value)">{{ arrow(c.pct_value) }}</em></td>
+                    </tr>
+                    <tr>
+                      <td>{{ L("الطلبات", "Orders") }}</td>
+                      <td dir="ltr"><b>{{ n(P.orders) }}</b></td>
+                      <td v-for="c in P.compare" :key="c.k" dir="ltr"><span>{{ n(c.prev) }}</span><em class="jp-chip" :class="tone(c.pct)">{{ arrow(c.pct) }}</em></td>
+                    </tr>
+                    <tr>
+                      <td>{{ L("متوسط الطلب", "Avg order") }} <small>{{ MAD }}</small></td>
+                      <td dir="ltr"><b>{{ P.avg_order == null ? "—" : n(P.avg_order) }}</b></td>
+                      <td v-for="c in P.compare" :key="c.k" dir="ltr"><span>{{ c.prev_avg == null ? "—" : n(c.prev_avg) }}</span><em class="jp-chip" :class="tone(c.pct_avg)">{{ arrow(c.pct_avg) }}</em></td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
               <div class="jp-hero-meta">
-                <span>{{ L("قيمتها", "Worth") }} <b dir="ltr">{{ n(P.orders_value) }}</b> {{ MAD }}</span>
                 <span>{{ L("اتأكد منها", "Confirmed") }} <b dir="ltr">{{ n(P.confirmed) }}</b></span>
                 <span v-if="!P.single_day && P.days">{{ L("في اليوم", "Per day") }} <b dir="ltr">{{ n((P.orders || 0) / P.days.length) }}</b></span>
               </div>
@@ -367,13 +394,14 @@ const HERO_TITLE = {
   "7d": () => L("طلبات آخر 7 أيام", "Orders, last 7 days"), "30d": () => L("طلبات آخر 30 يوم", "Orders, last 30 days"),
   month: () => L("طلبات الشهر ده لحد دلوقتي", "Orders this month so far"), last_month: () => L("طلبات الشهر اللي فات", "Orders last month"),
 };
-const COMPARE = {
-  same_hour_yesterday: () => L("عن نفس الساعة إمبارح", "vs the same hour yesterday"),
-  same_hour_last_week: () => L("عن نفس الساعة الأسبوع اللي فات", "vs the same hour last week"),
-  previous: () => ({ yesterday: L("عن نفس اليوم الأسبوع اللي فات", "vs the same day last week"), "7d": L("عن الـ 7 أيام اللي قبلها", "vs the 7 days before"),
-    "30d": L("عن الـ 30 يوم اللي قبلها", "vs the 30 days before"), month: L("عن نفس الأيام الشهر اللي فات", "vs the same days last month"),
-    last_month: L("عن الشهر اللي قبله", "vs the month before") }[P.value.key] || L("عن الفترة اللي قبلها", "vs the period before")),
-  day_before: () => L("عن اليوم اللي قبله", "vs the day before"),
+// Short column heads for the comparison table in the hero card.
+const CMP_HEAD = {
+  same_hour_yesterday: () => L("إمبارح نفس الساعة", "Yesterday, same hour"),
+  same_hour_last_week: () => L("الأسبوع اللي فات نفس الساعة", "Last week, same hour"),
+  previous: () => ({ yesterday: L("نفس اليوم الأسبوع اللي فات", "Same day last week"), "7d": L("الـ 7 أيام اللي قبلها", "7 days before"),
+    "30d": L("الـ 30 يوم اللي قبلها", "30 days before"), month: L("نفس الأيام الشهر اللي فات", "Same days last month"),
+    last_month: L("الشهر اللي قبله", "Month before") }[P.value.key] || L("الفترة اللي قبلها", "Period before")),
+  day_before: () => L("اليوم اللي قبله", "Day before"),
 };
 const CARDS_HEAD = {
   today: () => L("آخر 7 أيام كاملة · مقارنة بالـ 7 اللي قبلها", "The last 7 full days · against the 7 before") + (P.value.cards_from ? " · " + rangeLabel(P.value.cards_from, P.value.cards_to) : ""),
@@ -842,11 +870,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--red); outline-o
 .jp-hero-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #e3ddd3; font-weight: 600; position: relative; }
 .jp-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; background: rgba(255,255,255,.1); border-radius: 999px; padding: 4px 10px; color: #fff; }
 .jp-hero-num { position: relative; font-family: "Plus Jakarta Sans", sans-serif; font-size: 64px; font-weight: 800; line-height: 1; letter-spacing: -2px; }
-.jp-hero-chips { position: relative; display: flex; gap: 8px; flex-wrap: wrap; }
 .jp-chip { font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 4px 10px; color: var(--blk); background: #cdeeda; }
 .jp-chip.bad { background: #f8d7d1; }
 .jp-chip.flat { background: #e3ddd3; }
 .jp-chip b { font-family: "Plus Jakarta Sans", sans-serif; font-weight: 800; }
+.jp-cmp { position: relative; margin: 2px 0 4px; overflow-x: auto; }
+.jp-cmp table { width: 100%; border-collapse: collapse; font-size: 12.5px; color: #e3ddd3; }
+.jp-cmp th { font-weight: 500; font-size: 11.5px; color: #b8b0a4; text-align: end; padding: 0 6px 6px; vertical-align: bottom; line-height: 1.25; }
+.jp-cmp th:first-child, .jp-cmp td:first-child { text-align: start; padding-inline-start: 0; white-space: nowrap; }
+.jp-cmp td { padding: 7px 6px; border-top: 1px solid rgba(255,255,255,.08); text-align: end; vertical-align: top; font-family: "Plus Jakarta Sans", sans-serif; }
+.jp-cmp td:first-child { font-family: inherit; }
+.jp-cmp td small { color: #b8b0a4; font-size: 10.5px; }
+.jp-cmp td b { color: #fff; font-size: 15px; font-weight: 800; }
+.jp-cmp td span { display: block; color: #e3ddd3; }
+.jp-cmp td em.jp-chip { display: inline-block; margin-top: 3px; font-style: normal; font-size: 11px; padding: 1px 7px; font-weight: 700; }
+.jp-cmp tr.lead td b { font-size: 18px; }
+.jp-cmp tr.lead td:first-child { color: #fff; font-weight: 600; }
 .jp-hero-meta { position: relative; display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: #e3ddd3; }
 .jp-hero-meta b { color: #fff; font-family: "Plus Jakarta Sans", sans-serif; font-size: 15px; }
 .jp-channels { position: relative; display: flex; flex-direction: column; gap: 8px; }

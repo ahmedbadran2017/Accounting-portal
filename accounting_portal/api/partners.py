@@ -47,7 +47,7 @@ ROLE_PARTNER = "Partner"
 JUNK_ABOVE = 20000          # single orders above this are test / bogus (investor pack, Oct 2026)
 CATHEDIS = "108.021.003"
 TZ_SHIFT_H = 0              # the day turns at midnight on the server clock (Istanbul), like the team's order dashboard
-CACHE_KEY = "ap_partners:summary:v7"
+CACHE_KEY = "ap_partners:summary:v8"
 MATURE_OPEN = 0.10          # a month's delivery rate is shown once ≤10% of its parcels are still moving
 CACHE_TTL = 300
 SUB_DT = "Partner Push Subscription"
@@ -276,6 +276,20 @@ def _totals(d0, d1):
             "delivered_value": tot(dl, 1), "banked": tot(bk, 1)}, (sh, rt, dl, bk)
 
 
+def _cmp(k, n, v, prev):
+    """One comparison column: orders, sales value and average order against `prev`.
+
+    The partners now push basket size over order count (fewer orders at a higher
+    value can bring the same sales), so the order count alone no longer says
+    whether a day went well: value and average order sit beside it.
+    """
+    pn, pv = int(prev[0] or 0), flt(prev[1])
+    aov, paov = (v / n if n else 0), (pv / pn if pn else 0)
+    return {"k": k, "prev": pn, "pct": _pct(n, pn),
+            "prev_value": round(pv), "pct_value": _pct(v, pv),
+            "prev_avg": round(paov, 1) if pn else None, "pct_avg": _pct(aov, paov) if pn and n else None}
+
+
 def _period(key):
     key = key if key in PERIODS else "today"
     now = now_datetime()
@@ -292,18 +306,16 @@ def _period(key):
            "avg_order": round(v / n, 1) if n else None}
     if key == "today":
         # like for like: what yesterday and last week had by this same minute
-        y_n = _m_orders(str(add_days(d0, -1)), str(add_days(d0, -1)), add_days(now, -1))[0]
-        w_n = _m_orders(p0, p1, add_days(now, -7))[0]
-        out["compare"] = [{"k": "same_hour_yesterday", "prev": y_n, "pct": _pct(n, y_n)},
-                          {"k": "same_hour_last_week", "prev": w_n, "pct": _pct(n, w_n)}]
+        y = _m_orders(str(add_days(d0, -1)), str(add_days(d0, -1)), add_days(now, -1))
+        w = _m_orders(p0, p1, add_days(now, -7))
+        out["compare"] = [_cmp("same_hour_yesterday", n, v, y), _cmp("same_hour_last_week", n, v, w)]
         out["hour_now"] = (now.hour + TZ_SHIFT_H) % 24
     else:
         pn, pv, _pc = _m_orders(p0, p1)
-        out["compare"] = [{"k": "previous", "prev": pn, "pct": _pct(n, pn)}]
+        out["compare"] = [_cmp("previous", n, v, (pn, pv))]
         if key == "yesterday":
             b = str(add_days(d0, -1))
-            bn = _m_orders(b, b)[0]
-            out["compare"].append({"k": "day_before", "prev": bn, "pct": _pct(n, bn)})
+            out["compare"].append(_cmp("day_before", n, v, _m_orders(b, b)))
         out["orders_value_prev"] = round(pv)
         out["avg_order_prev"] = round(pv / pn, 1) if pn else None
     # the chart: hours for a single day, days for a span
