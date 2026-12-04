@@ -25,14 +25,15 @@
         <!-- Fiscal-year view: opening (carried forward) → in/out → closing -->
         <div v-if="h.opening != null" class="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-4 pt-3 border-t border-line-hair">
           <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Opening", "افتتاحي", "Ouverture") }}</div><div class="text-[14px] font-bold tnum mt-0.5" :class="h.opening < 0 ? 'text-sale' : ''">{{ fmt(h.opening) }}</div></div>
-          <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("In", "وارد", "Entrées") }}</div><div class="text-[14px] font-bold tnum text-success-dark mt-0.5">+{{ money(h.inflow) }}</div></div>
-          <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Out", "صادر", "Sorties") }}</div><div class="text-[14px] font-bold tnum text-sale mt-0.5">−{{ money(h.outflow) }}</div></div>
+          <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Total debit (in)", "إجمالي المدين (وارد)", "Total débit (entrées)") }}</div><div class="text-[14px] font-bold tnum text-success-dark mt-0.5">+{{ fmt(h.inflow) }} <span class="text-[11px] font-normal text-ink-muted">· {{ (h.inflow_n || 0).toLocaleString() }}</span></div></div>
+          <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Total credit (out)", "إجمالي الدائن (صادر)", "Total crédit (sorties)") }}</div><div class="text-[14px] font-bold tnum text-sale mt-0.5">−{{ fmt(h.outflow) }} <span class="text-[11px] font-normal text-ink-muted">· {{ (h.outflow_n || 0).toLocaleString() }}</span></div></div>
           <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Closing", "ختامي", "Clôture") }}</div><div class="text-[14px] font-extrabold tnum mt-0.5" :class="h.closing < 0 ? 'text-sale' : 'text-accent-dark'">{{ fmt(h.closing) }}</div></div>
           <button @click="goRec" class="text-start"><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Unreconciled", "غير مُسوّى", "Non rappr.") }}</div><div class="text-[14px] font-bold tnum mt-0.5" :class="h.uncleared_n ? 'text-brand' : 'text-ink-muted'">{{ h.uncleared_n }} <Icon v-if="h.uncleared_n" name="arrow" :size="11" color="#c2562f" class="inline rtl:rotate-180" /></div></button>
         </div>
-        <div v-else class="grid grid-cols-3 gap-3 mt-4 pt-3 border-t border-line-hair">
-          <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("In (30d)", "وارد (30ي)", "Entrées 30j") }}</div><div class="text-[16px] font-bold tnum text-success-dark mt-0.5">+{{ money(h.inflow) }}</div></div>
-          <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Out (30d)", "صادر (30ي)", "Sorties 30j") }}</div><div class="text-[16px] font-bold tnum text-sale mt-0.5">−{{ money(h.outflow) }}</div></div>
+        <div v-else class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-3 border-t border-line-hair">
+          <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Total debit (in)", "إجمالي المدين (وارد)", "Total débit (entrées)") }}</div><div class="text-[16px] font-bold tnum text-success-dark mt-0.5">+{{ fmt(h.inflow) }} <span class="text-[11px] font-normal text-ink-muted">· {{ (h.inflow_n || 0).toLocaleString() }}</span></div></div>
+          <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Total credit (out)", "إجمالي الدائن (صادر)", "Total crédit (sorties)") }}</div><div class="text-[16px] font-bold tnum text-sale mt-0.5">−{{ fmt(h.outflow) }} <span class="text-[11px] font-normal text-ink-muted">· {{ (h.outflow_n || 0).toLocaleString() }}</span></div></div>
+          <div><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Net", "الصافي", "Net") }}</div><div class="text-[16px] font-bold tnum mt-0.5" :class="h.inflow - h.outflow < 0 ? 'text-sale' : ''">{{ fmt(h.inflow - h.outflow) }}</div></div>
           <button @click="goRec" class="text-start"><div class="text-[11px] text-ink-muted font-semibold uppercase tracking-wider">{{ L("Unreconciled", "غير مُسوّى", "Non rappr.") }}</div><div class="text-[16px] font-bold tnum mt-0.5" :class="h.uncleared_n ? 'text-brand' : 'text-ink-muted'">{{ h.uncleared_n }} <Icon v-if="h.uncleared_n" name="arrow" :size="11" color="#c2562f" class="inline rtl:rotate-180" /></div></button>
         </div>
       </div>
@@ -80,7 +81,7 @@
 </template>
 
 <script setup>
-import { fmtAmount, routeForDoc } from "@/utils/helpers";
+import { routeForDoc } from "@/utils/helpers";
 import { ref, computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -99,7 +100,6 @@ const router = useRouter();
 const { locale } = useI18n();
 const L = (en, ar, fr) => (locale.value === "ar" ? ar : locale.value === "fr" ? fr : en);
 const fmt = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const money = (n) => fmtAmount(n);
 
 function back() { router.push("/accounting/banking/accounts"); }
 function goRec() { router.push("/accounting/banking/bankrec"); }

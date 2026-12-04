@@ -463,7 +463,14 @@ def bank_uncleared(company=None, account=None, from_date=None, to_date=None, sea
           ON jea.parent=je.name AND jea.account=%(a)s
         WHERE {' AND '.join(je_c)} GROUP BY je.name
     """
-    agg = frappe.db.sql(f"SELECT COUNT(*) n, COALESCE(SUM(ABS(t.amount)),0) v FROM ({union}) t", p, as_dict=True)[0]
+    # Debit (money in) and credit (money out) over everything the filter matches,
+    # not only the loaded page, so the totals hold when the list is truncated.
+    agg = frappe.db.sql(
+        f"""SELECT COUNT(*) n, COALESCE(SUM(ABS(t.amount)),0) v,
+                   COALESCE(SUM(CASE WHEN t.amount > 0 THEN t.amount END),0) dr,
+                   COALESCE(SUM(CASE WHEN t.amount < 0 THEN -t.amount END),0) cr,
+                   SUM(t.amount > 0) n_dr, SUM(t.amount < 0) n_cr
+            FROM ({union}) t""", p, as_dict=True)[0]
     rows = frappe.db.sql(
         f"SELECT * FROM ({union}) t ORDER BY t.date DESC, t.voucher DESC LIMIT %(lim)s OFFSET %(off)s",
         p, as_dict=True)
@@ -490,6 +497,8 @@ def bank_uncleared(company=None, account=None, from_date=None, to_date=None, sea
         carry_n = int(cp[0] or 0) + int(cj[0] or 0)
         carry_v = flt(cp[1]) + flt(cj[1])
     return {"rows": rows, "total": int(agg.n or 0), "value": flt(agg.v), "start": st, "page_size": ps,
+            "debit": round(flt(agg.dr), 2), "credit": round(flt(agg.cr), 2),
+            "debit_n": int(agg.n_dr or 0), "credit_n": int(agg.n_cr or 0),
             "carryover_n": carry_n, "carryover_v": round(carry_v, 2)}
 
 
@@ -595,7 +604,8 @@ def get_bank_account(company=None, account=None, from_date=None, to_date=None,
     base_balance = flt(frappe.db.sql(
         "SELECT SUM(debit-credit) FROM `tabGL Entry` WHERE account=%s AND is_cancelled=0", account)[0][0])
     # Opening (carried forward) = balance before the period start; the period's own
-    # in/out; closing = opening + in − out. Falls back to last 30 days if no period.
+    # in/out; closing = opening + in − out. With no period, in/out cover all time,
+    # so they always total exactly the ledger rows the page lists under the filter.
     opening = flt(frappe.db.sql(
         f"SELECT SUM({dr}-{cr}) FROM `tabGL Entry` WHERE account=%s AND is_cancelled=0 AND posting_date < %s",
         (account, from_date))[0][0]) if from_date else None
@@ -605,12 +615,11 @@ def get_bank_account(company=None, account=None, from_date=None, to_date=None,
         fconds.append("posting_date >= %(fd)s"); fp["fd"] = from_date
     if to_date:
         fconds.append("posting_date <= %(td)s"); fp["td"] = to_date
-    if not (from_date or to_date):
-        fconds.append("posting_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)")
     fl = frappe.db.sql(
-        f"""SELECT ROUND(SUM({dr})) inflow, ROUND(SUM({cr})) outflow, COUNT(*) n
+        f"""SELECT ROUND(SUM({dr}),2) inflow, ROUND(SUM({cr}),2) outflow, COUNT(*) n,
+                   SUM({dr} > 0) n_in, SUM({cr} > 0) n_out
             FROM `tabGL Entry` WHERE {' AND '.join(fconds)}""", fp, as_dict=True)[0]
-    closing = round(flt(opening) + flt(fl.inflow) - flt(fl.outflow)) if from_date else balance
+    closing = round(flt(opening) + flt(fl.inflow) - flt(fl.outflow), 2) if from_date else balance
     pe = frappe.db.sql(
         """SELECT COUNT(*) n, ROUND(SUM(ABS(paid_amount))) v FROM `tabPayment Entry`
            WHERE company=%s AND docstatus=1 AND (paid_to=%s OR paid_from=%s) AND clearance_date IS NULL""",
@@ -659,7 +668,8 @@ def get_bank_account(company=None, account=None, from_date=None, to_date=None,
         "account": account, "name": a.account_name, "type": a.account_type,
         "currency": acc_ccy, "balance": balance,
         "inflow": flt(fl.inflow), "outflow": flt(fl.outflow), "period_n": fl.n or 0,
-        "opening": (round(flt(opening)) if opening is not None else None), "closing": closing,
+        "inflow_n": int(fl.n_in or 0), "outflow_n": int(fl.n_out or 0),
+        "opening": (round(flt(opening), 2) if opening is not None else None), "closing": closing,
         "base_currency": base_ccy, "base_balance": round(base_balance, 2), "is_fx": acc_ccy != base_ccy,
         "uncleared_n": (pe.n or 0) + (je.n or 0), "uncleared_v": flt(pe.v) + flt(je.v),
         "ledger": ledger, "ledger_total": ledger_total, "start": start, "page_size": page_size,

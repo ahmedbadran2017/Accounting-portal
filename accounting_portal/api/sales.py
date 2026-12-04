@@ -840,6 +840,8 @@ def _refund_poster(action):
         pe.paid_to = acct
     pe.reference_no = p.get("reference_no") or f"REFUND-{p['credit_note']}"
     pe.reference_date = p.get("posting_date") or nowdate()
+    if p.get("posting_date"):
+        pe.posting_date = p["posting_date"]
     pe.flags.ignore_permissions = True
     pe.insert()
     pe.submit()
@@ -849,6 +851,50 @@ def _refund_poster(action):
 
 _actions.register_poster(REFUND_ACTION, _refund_poster)
 _actions.register_reverter(REFUND_ACTION, _actions._cancel_voucher_reverter)
+
+
+@frappe.whitelist()
+def refund_credit_note(company=None, credit_note=None, account=None, posting_date=None, reference_no=None):
+    """Pay the customer back for a posted credit note, from its own page.
+
+    The only refund path used to be the "also refund the cash" box when the
+    portal itself created the credit note. A credit note made any other way (an
+    amended partial return such as BTB2026004525740-1, 252 against a 935.25
+    invoice, or one made in the Desk) kept its refund due with no button to pay
+    it. The refund is the same gated, audited action, for the credit note's
+    whole outstanding.
+    """
+    assert_can_write()
+    companies = resolve_companies(company)
+    if not companies:
+        frappe.throw("No company in scope")
+    target = company if (company and company in companies) else companies[0]
+    cn = frappe.db.get_value("Sales Invoice", credit_note,
+                             ["company", "docstatus", "is_return", "outstanding_amount"], as_dict=True)
+    if not cn or cn.company != target:
+        frappe.throw("Credit note not found")
+    if cn.docstatus != 1 or not cn.is_return:
+        frappe.throw("Only a submitted credit note can be refunded")
+    if flt(cn.outstanding_amount) >= 0:
+        frappe.throw("Nothing is left to refund on this credit note")
+    acc = frappe.db.get_value("Account", account, ["company", "is_group", "account_type"], as_dict=True)
+    if not acc or acc.company != target or acc.is_group or acc.account_type not in ("Bank", "Cash"):
+        frappe.throw("Pick a Bank or Cash account of this company")
+    amt = abs(flt(cn.outstanding_amount))
+    # Same key as the refund made with the credit note, so the two paths never
+    # pay twice; the refunds already made (posted or cancelled) are part of it,
+    # so a cancelled refund can be made again.
+    past = frappe.db.sql_list(
+        """SELECT DISTINCT per.parent FROM `tabPayment Entry Reference` per
+           WHERE per.reference_doctype='Sales Invoice' AND per.reference_name=%s ORDER BY per.parent""",
+        (credit_note,))
+    key = f"refund:{target}:{credit_note}" + (f":{_actions.digest(','.join(past))}" if past else "")
+    return _actions.execute(
+        REFUND_ACTION, target, key,
+        payload={"credit_note": credit_note, "account": account,
+                 "posting_date": posting_date or None, "reference_no": reference_no or None},
+        reference_doctype="Sales Invoice", reference_name=credit_note, amount=amt,
+        notes=f"Refund cash for {credit_note} ({amt:,.2f})")
 
 
 @frappe.whitelist()
@@ -911,6 +957,8 @@ BILL_DN_ACTION = "Bill Delivery Note"
 
 def _bill_dn_poster(action):
     p = action.payload if isinstance(action.payload, dict) else json.loads(action.payload or "{}")
+    from accounting_portal.api.purchases import drop_dead_price_list
+    drop_dead_price_list("Delivery Note", p["delivery_note"])
     si = frappe.get_attr(
         "erpnext.stock.doctype.delivery_note.delivery_note.make_sales_invoice")(p["delivery_note"])
     si.update_stock = 0  # the Delivery Note already moved stock — don't double-update

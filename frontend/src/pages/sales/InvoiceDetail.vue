@@ -45,6 +45,8 @@
           <button v-if="canPay" class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink-2 border border-line-2 hover:bg-app-warm px-2.5 py-1 rounded-chip" @click="refundCash" :disabled="busy">
             <Icon name="cash" :size="13" />{{ L("Refund cash","استرداد نقدي","Rembourser") }}
           </button>
+          <UiButton variant="secondary" size="xs" icon="cash" v-if="canRefundCn" @click="openCnRefund"> {{ L("Refund customer","استرداد للعميل","Rembourser le client") }} {{ fmt2(Math.abs(inv.outstanding)) }}
+          </UiButton>
           <button v-if="inv && inv.outstanding > 0 && inv.outstanding <= 200" class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink-3 border border-line-2 hover:bg-app-warm px-2.5 py-1 rounded-chip" @click="writeOff" :disabled="busy">
             {{ L("Write off","شطب","Passer en perte") }} {{ fmt2(inv.outstanding) }}
           </button>
@@ -84,6 +86,32 @@
           <button class="px-3.5 py-2 rounded-chip text-[12px] font-semibold text-ink-2 hover:bg-app-warm" @click="showRefund = false">{{ L("Cancel","إلغاء","Annuler") }}</button>
           <UiButton variant="danger" size="md" :disabled="busy" @click="createReturn">
             {{ busy ? L("Creating…","جارٍ…","…") : L("Create credit note","إنشاء","Créer") }}
+          </UiButton>
+        </div>
+      </div>
+    </div>
+
+    <!-- Refund a credit note -->
+    <div v-if="showCnRefund" class="fixed inset-0 z-[100] flex items-center justify-center p-4" style="background:rgba(28,25,23,.45)" @click.self="showCnRefund = false">
+      <div class="bg-white rounded-[16px] shadow-cardHover w-full max-w-md p-5">
+        <div class="flex items-center gap-2.5 mb-1.5">
+          <span class="w-8 h-8 rounded-[10px] grid place-items-center" style="background:#fef2f2"><Icon name="cash" :size="16" color="#be123c" /></span>
+          <div class="text-[14px] font-bold">{{ L("Refund customer","استرداد للعميل","Rembourser le client") }}</div>
+        </div>
+        <p class="text-[12px] text-ink-3 mb-3">{{ L("Pays back what this credit note owes the customer","يدفع للعميل المبلغ المستحق له بموجب هذا الإشعار","Rembourse ce que cette note doit au client") }} · <b class="font-mono">{{ inv.id }}</b> · <b class="tnum">{{ fmt2(Math.abs(inv.outstanding)) }} {{ inv.currency }}</b></p>
+        <div class="space-y-2.5">
+          <div><label class="text-[11px] font-bold text-ink-3">{{ L("Refund from","الاسترداد من","Rembourser depuis") }}</label>
+            <div class="mt-1"><SearchSelect v-model="cnRefund.account" :items="accountItems" :placeholder="L('Search bank/cash account','ابحث عن حساب بنك/كاش','Rechercher…')" :empty-text="L('No account','لا حساب','Aucun')" /></div></div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="text-[11px] font-bold text-ink-3">{{ L("Reference","المرجع","Référence") }}</label><input v-model.trim="cnRefund.reference_no" class="fld fld-md w-full mt-1" :placeholder="L('e.g. transfer no.','مثال: رقم التحويل','réf. virement')" /></div>
+            <div><label class="text-[11px] font-bold text-ink-3">{{ L("Date","التاريخ","Date") }}</label><input v-model="cnRefund.posting_date" type="date" class="fld fld-md w-full mt-1" /></div>
+          </div>
+        </div>
+        <div v-if="cnRefundError" class="text-[12px] text-sale mt-2">{{ cnRefundError }}</div>
+        <div class="flex justify-end gap-2 mt-4">
+          <button class="px-3.5 py-2 rounded-chip text-[12px] font-semibold text-ink-2 hover:bg-app-warm" @click="showCnRefund = false">{{ L("Cancel","إلغاء","Annuler") }}</button>
+          <UiButton variant="danger" size="md" :disabled="busy || !cnRefund.account" @click="submitCnRefund">
+            {{ busy ? L("Refunding…","جارٍ…","…") : L("Refund","استرداد","Rembourser") }}
           </UiButton>
         </div>
       </div>
@@ -155,7 +183,18 @@
       <!-- Payment status -->
       <div class="bg-white rounded-card border border-line p-4">
         <div class="text-[13px] font-bold mb-2">{{ L("Payment","الدفع","Paiement") }}</div>
-        <div class="rounded-card p-3 border" :style="paid ? 'background:#ecfdf5;border-color:#a7f3d0' : 'background:#fffbeb;border-color:#fde68a'">
+        <!-- A credit note owes money the other way: a negative balance is a refund
+             still due, not a payment received. -->
+        <div v-if="inv.is_return" class="rounded-card p-3 border" :style="refundDue ? 'background:#fffbeb;border-color:#fde68a' : 'background:#ecfdf5;border-color:#a7f3d0'">
+          <div class="flex items-center gap-1.5 text-[13px] font-semibold" :style="{ color: refundDue ? '#b45309' : '#047857' }">
+            <Icon :name="refundDue ? 'clock' : 'check'" :size="15" />
+            {{ refundDue ? L("Refund due","استرداد مستحق","Remboursement dû") + " " + fmt2(Math.abs(inv.outstanding)) : L("Settled","مُسوّى","Soldé") }}
+          </div>
+          <div class="text-[11px] text-ink-3 mt-1">
+            {{ refundDue ? L("Not yet paid back to the customer","لم يُردّ للعميل بعد","Pas encore remboursé au client") : L("Refunded, or set against the invoice","تم الاسترداد أو خُصم من الفاتورة","Remboursé ou imputé sur la facture") }}
+          </div>
+        </div>
+        <div v-else class="rounded-card p-3 border" :style="paid ? 'background:#ecfdf5;border-color:#a7f3d0' : 'background:#fffbeb;border-color:#fde68a'">
           <div class="flex items-center gap-1.5 text-[13px] font-semibold" :style="{ color: paid ? '#047857' : '#b45309' }">
             <Icon :name="paid ? 'check' : 'clock'" :size="15" />
             {{ paid ? L("Payment received","تم استلام الدفعة","Paiement reçu") : L("Awaiting COD collection","بانتظار تحصيل الدفع","En attente d’encaissement") }}
@@ -311,6 +350,35 @@ const canPay = computed(() => {
   const i = inv.value;
   return !!i && !i.is_return && Number(i.outstanding) > 0 && !["draft", "cancelled", "return"].includes(i.status);
 });
+// ── Refund a credit note (the customer is owed its negative balance) ──
+const refundDue = computed(() => !!inv.value?.is_return && Number(inv.value?.outstanding) < 0);
+const canRefundCn = computed(() => refundDue.value && !["draft", "cancelled"].includes(inv.value?.status));
+const showCnRefund = ref(false);
+const cnRefundError = ref("");
+const cnRefund = ref({ account: "", reference_no: "", posting_date: "" });
+async function openCnRefund() {
+  cnRefundError.value = "";
+  cnRefund.value = { account: "", reference_no: "", posting_date: new Date().toISOString().slice(0, 10) };
+  showCnRefund.value = true;
+  if (!accounts.value.length) {
+    try { accounts.value = await api.call("accounting_portal.api.payments.deposit_accounts", { company: currentCompany() }); } catch { accounts.value = []; }
+  }
+  if (accounts.value.length && !cnRefund.value.account) cnRefund.value.account = accounts.value[0].name;
+}
+async function submitCnRefund() {
+  cnRefundError.value = ""; busy.value = true;
+  try {
+    const res = await api.call("accounting_portal.api.sales.refund_credit_note", {
+      company: currentCompany(), credit_note: inv.value.id, account: cnRefund.value.account,
+      posting_date: cnRefund.value.posting_date || undefined, reference_no: cnRefund.value.reference_no || undefined,
+    });
+    showCnRefund.value = false;
+    if (res && res.status === "Posted") toast.success(L(`Refund ${res.voucher_no || ""} recorded`, `سُجّل الاسترداد ${res.voucher_no || ""}`, `Remboursement ${res.voucher_no || ""} enregistré`));
+    else toast.info(L("Recorded — awaiting an approver", "سُجّل — بانتظار موافِق", "Enregistré — en attente"));
+    load();
+  } catch (e) { cnRefundError.value = String((e && e.message) || L("Refund failed.", "فشل الاسترداد.", "Échec.")).slice(0, 160); }
+  finally { busy.value = false; }
+}
 const showPay = ref(false);
 const payError = ref("");
 const accounts = ref([]);
