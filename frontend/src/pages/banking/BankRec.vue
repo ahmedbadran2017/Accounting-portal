@@ -69,13 +69,22 @@
         <span class="text-[13px] font-bold truncate max-w-[260px]">{{ selName }}</span>
         <LiveBadge :live="live" />
         <span v-if="loadErr" class="text-[11px] text-rose-600 truncate max-w-[22rem]" :title="loadErr">{{ loadErr }}</span>
-        <span class="hidden lg:inline text-[11px] text-ink-muted tnum">{{ (total || 0).toLocaleString() }} {{ L("uncleared entries", "قيد غير مُسوّى", "écritures") }}<span v-if="total > rows.length"> · {{ L("showing", "معروض", "affiché") }} {{ rows.length.toLocaleString() }}</span></span>
+        <span v-if="showCleared" class="hidden lg:inline text-[11px] text-ink-muted tnum">{{ (total || 0).toLocaleString() }} {{ L("entries", "قيد", "écritures") }} · <span class="text-emerald-700 font-semibold">{{ clearedN.toLocaleString() }} {{ L("reconciled", "مُسوّى", "rapprochées") }}</span> · <span class="text-brand font-semibold">{{ (total - clearedN).toLocaleString() }} {{ L("uncleared", "غير مُسوّى", "non rapprochées") }}</span><span v-if="total > rows.length"> · {{ L("showing", "معروض", "affiché") }} {{ rows.length.toLocaleString() }}</span></span>
+        <span v-else class="hidden lg:inline text-[11px] text-ink-muted tnum">{{ (total || 0).toLocaleString() }} {{ L("uncleared entries", "قيد غير مُسوّى", "écritures non rapprochées") }}<span v-if="total > rows.length"> · {{ L("showing", "معروض", "affiché") }} {{ rows.length.toLocaleString() }}</span></span>
         <span class="inline-flex items-center gap-1 text-[11px]">
           <input type="date" v-model="fromD" @change="loadRows()" class="fld fld-sm" :title="L('From date','من تاريخ','Du')" />
           <span class="text-ink-muted">→</span>
           <input type="date" v-model="toD" @change="loadRows()" class="fld fld-sm" :title="L('To date','إلى تاريخ','Au')" />
           <UiButton variant="secondary" size="sm" v-if="fromD || toD" type="button" @click="fromD = ''; toD = ''; loadRows()">{{ L("Clear","مسح","Effacer") }}</UiButton>
         </span>
+        <!-- The list is a work queue: by default only what is still to reconcile.
+             Read as the whole month, the reconciled entries looked missing. -->
+        <button type="button" class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-chip border"
+                :class="showCleared ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-white text-ink-3 border-line hover:bg-app-warm'"
+                :aria-pressed="showCleared" @click="showCleared = !showCleared; tt.clearSelection(); loadRows()"
+                :title="L('Also list the entries already reconciled with the statement','اعرض كمان القيود اللي اتسوّت مع الكشف','Afficher aussi les écritures déjà rapprochées')">
+          <Icon name="check" :size="12" />{{ showCleared ? L("Showing reconciled too", "معروض المُسوّى كمان", "Rapprochées affichées") : L("Show reconciled", "اعرض المُسوّى", "Afficher rapprochées") }}
+        </button>
         <button v-if="carryover.n" type="button" class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-chip bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100" @click="showAllTime" :title="L('Old outstanding items still count toward this year\'s closing balance — click to include them','قيود قديمة معلّقة لسه بتأثر على رصيد إقفال السنة دي — اضغط لعرضها','Anciens en suspens')">
           ⏳ {{ carryover.n }} {{ L("carried over from before", "مُرحّل من قبل", "reportés") }} ({{ fmt(carryover.v) }})
         </button>
@@ -110,10 +119,10 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="o in tt.pageRows.value" :key="o.voucher" class="border-t border-line-hair hover:bg-app-warm/70 cursor-pointer" :class="tt.isSelected(o) ? 'bg-accent/5' : ''" @click="open(o)">
-              <td class="px-3 py-2.5 w-9" @click.stop><input type="checkbox" :checked="tt.isSelected(o)" @change="tt.toggleRow(o)" class="accent-accent w-3.5 h-3.5 align-middle" /></td>
+            <tr v-for="o in tt.pageRows.value" :key="o.voucher" class="border-t border-line-hair hover:bg-app-warm/70 cursor-pointer" :class="tt.isSelected(o) ? 'bg-accent/5' : o.cleared ? 'bg-emerald-50/30' : ''" @click="open(o)">
+              <td class="px-3 py-2.5 w-9" @click.stop><input type="checkbox" :checked="tt.isSelected(o)" :disabled="!!o.cleared" @change="tt.toggleRow(o)" class="accent-accent w-3.5 h-3.5 align-middle disabled:opacity-30" /></td>
               <td v-show="!tt.hidden.value.has('date')" class="px-4 py-2.5 text-ink-3 whitespace-nowrap">{{ o.date }}</td>
-              <td v-show="!tt.hidden.value.has('voucher')" class="px-4 py-2.5 font-mono font-semibold whitespace-nowrap">{{ o.voucher }}</td>
+              <td v-show="!tt.hidden.value.has('voucher')" class="px-4 py-2.5 font-mono font-semibold whitespace-nowrap">{{ o.voucher }}<span v-if="o.cleared" class="ms-2 font-sans text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700" :title="L('Reconciled with the statement on','اتسوّى مع الكشف بتاريخ','Rapproché le') + ' ' + o.cleared">✓ {{ o.cleared }}</span></td>
               <td v-show="!tt.hidden.value.has('doctype')" class="px-4 py-2.5"><span class="text-[11px] font-bold px-2 py-0.5 rounded-full" :style="o.doctype === 'Payment Entry' ? 'background:#ecfdf5;color:#047857' : 'background:#f5f3ff;color:#6d28d9'">{{ o.doctype === 'Payment Entry' ? 'PE' : 'JE' }}</span></td>
               <td v-show="!tt.hidden.value.has('party')" class="px-4 py-2.5 truncate max-w-[180px]">{{ o.party || o.ref || "—" }}</td>
               <td v-show="!tt.hidden.value.has('amount')" class="px-4 py-2.5 text-end font-bold tnum whitespace-nowrap" :class="o.amount < 0 ? 'text-sale' : 'text-success-dark'">{{ o.amount < 0 ? "−" : "+" }}{{ fmt(Math.abs(o.amount)) }}</td>
@@ -126,7 +135,7 @@
         <UiButton variant="secondary" size="sm" type="button" :disabled="loadingMore" @click="loadMore">{{ loadingMore ? "…" : L("Load more", "تحميل المزيد", "Charger plus") }}</UiButton>
         <span class="text-[11px] text-ink-muted">{{ L("or narrow with the date range above", "أو ضيّق بالفترة فوق", "ou filtrez par dates") }}</span>
       </div>
-      <div v-if="!loading && !tt.sorted.value.length" class="py-12 text-center text-[12px] text-ink-muted">{{ L("Everything here is reconciled. ✓", "كل شيء مُسوّى. ✓", "Tout est rapproché. ✓") }}</div>
+      <div v-if="!loading && !tt.sorted.value.length" class="py-12 text-center text-[12px] text-ink-muted">{{ showCleared ? L("No entries in this period.", "لا قيود في هذه الفترة.", "Aucune écriture sur la période.") : L("Everything here is reconciled. ✓", "كل شيء مُسوّى. ✓", "Tout est rapproché. ✓") }}</div>
       <TablePager :t="tt" />
     </div>
     <div v-else class="bg-white rounded-card border border-line shadow-card py-12 text-center text-[12px] text-ink-muted">{{ L("Pick a bank account to reconcile.", "اختر حسابًا بنكيًا للتسوية.", "Choisissez un compte.") }}</div>
@@ -210,6 +219,8 @@ const clearDate = ref("");
 const carryover = ref({ n: 0, v: 0 });
 const NO_SUMS = { debit: 0, credit: 0, debit_n: 0, credit_n: 0 };
 const sums = ref({ ...NO_SUMS });
+const showCleared = ref(false);
+const clearedN = ref(0);
 function showAllTime() { fyc.selected.value = "all"; }
 
 // statement-import history (the workbench sessions)
@@ -243,7 +254,7 @@ function rangeFilter() {
 async function fetchPage(start) {
   return api.call("accounting_portal.api.reconciliation.bank_uncleared",
     { company: currentCompany(), account: sel.value, search: srch.value || undefined,
-      start, page_size: PAGE, ...rangeFilter() }, { fresh: true });
+      start, page_size: PAGE, include_cleared: showCleared.value ? 1 : undefined, ...rangeFilter() }, { fresh: true });
 }
 async function loadRows() {
   if (!sel.value) return;
@@ -255,10 +266,11 @@ async function loadRows() {
     carryover.value = Array.isArray(res) ? { n: 0, v: 0 } : { n: res?.carryover_n || 0, v: res?.carryover_v || 0 };
     sums.value = Array.isArray(res) ? { ...NO_SUMS } : { debit: res?.debit || 0, credit: res?.credit || 0,
       debit_n: res?.debit_n || 0, credit_n: res?.credit_n || 0 };
+    clearedN.value = Array.isArray(res) ? 0 : (res?.cleared_n || 0);
     live.value = true;
   // A reconciliation screen must never show invented rows: a failed load reads
   // as "nothing outstanding", which is the one wrong answer that looks clean.
-  } catch (e) { rows.value = []; total.value = 0; carryover.value = { n: 0, v: 0 }; sums.value = { ...NO_SUMS }; live.value = false;
+  } catch (e) { rows.value = []; total.value = 0; clearedN.value = 0; carryover.value = { n: 0, v: 0 }; sums.value = { ...NO_SUMS }; live.value = false;
     loadErr.value = String(e?.message || e).slice(0, 180); }
   finally { loading.value = false; }
 }
@@ -278,7 +290,11 @@ function pick(a) { sel.value = a.name; selName.value = a.account_name; tt.clearS
 const bulkActions = computed(() => [{
   key: "clear", label: L("Mark reconciled", "علّم مُسوّى", "Rapprocher"), icon: "check", color: "#047857",
   confirm: (r) => L(`Mark ${r.length} entr(ies) reconciled?`, `علّم ${r.length} قيد كمُسوّى؟`, `Rapprocher ${r.length} ?`),
-  run: async (r) => {
+  run: async (all) => {
+    // "Select all" can pick up reconciled rows while they are shown; those keep
+    // the date they already have.
+    const r = all.filter((x) => !x.cleared);
+    if (!r.length) { toast.info(L("These are already reconciled.", "دول مُسوّيين بالفعل.", "Déjà rapprochées.")); return; }
     // The clearance date is the statement's date, not today's. Sending none
     // stamped every item with the day the reconciliation happened, which put a
     // June statement reconciled in September into the September period.

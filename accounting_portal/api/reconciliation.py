@@ -13,7 +13,7 @@ import json
 import frappe
 
 from accounting_portal.api._actions import digest as _digest
-from frappe.utils import flt, nowdate
+from frappe.utils import cint, flt, nowdate
 
 from accounting_portal.api import _actions, _paginate
 from accounting_portal.api.permissions import assert_can_write, assert_portal_access, resolve_companies
@@ -422,7 +422,7 @@ def bank_rec_accounts(company=None, from_date=None, to_date=None):
 
 @frappe.whitelist()
 def bank_uncleared(company=None, account=None, from_date=None, to_date=None, search=None,
-                   limit=None, start=0, page_size=200):
+                   limit=None, start=0, page_size=200, include_cleared=None):
     """Uncleared book entries (Payment Entries + Journal Entries) hitting one bank
     account — what hasn't been ticked off against the statement yet.
 
@@ -431,6 +431,10 @@ def bank_uncleared(company=None, account=None, from_date=None, to_date=None, sea
     500 of each source and return the newest 500 of the merge: on BMCE (3,172
     uncleared payments alone) that made everything older than a few weeks
     unreachable — June was invisible in September.
+
+    `include_cleared` lists the already-reconciled entries too, each with its
+    `clearance_date`. Without it the list reads as the whole month, and a month
+    with 217 entries of which 186 were reconciled looked like 186 had vanished.
     """
     assert_portal_access()
     target = _target(company)
@@ -439,8 +443,10 @@ def bank_uncleared(company=None, account=None, from_date=None, to_date=None, sea
     ps = min(int(page_size or limit or 200), 2000)
     st = max(int(start or 0), 0)
     p = {"c": target, "a": account, "lim": ps, "off": st}
-    pe_c = ["pe.company=%(c)s", "pe.docstatus=1", "(pe.paid_to=%(a)s OR pe.paid_from=%(a)s)", "pe.clearance_date IS NULL"]
-    je_c = ["je.company=%(c)s", "je.docstatus=1", "jea.account=%(a)s", "je.clearance_date IS NULL"]
+    pe_c = ["pe.company=%(c)s", "pe.docstatus=1", "(pe.paid_to=%(a)s OR pe.paid_from=%(a)s)"]
+    je_c = ["je.company=%(c)s", "je.docstatus=1", "jea.account=%(a)s"]
+    if not cint(include_cleared):
+        pe_c.append("pe.clearance_date IS NULL"); je_c.append("je.clearance_date IS NULL")
     if from_date:
         pe_c.append("pe.posting_date>=%(fd)s"); je_c.append("je.posting_date>=%(fd)s"); p["fd"] = from_date
     if to_date:
@@ -453,12 +459,14 @@ def bank_uncleared(company=None, account=None, from_date=None, to_date=None, sea
     union = f"""
         SELECT pe.name AS voucher, 'Payment Entry' AS doctype, pe.posting_date AS date,
                CASE WHEN pe.paid_to=%(a)s THEN pe.paid_amount ELSE -pe.paid_amount END AS amount,
-               IFNULL(pe.party,'') AS party, IFNULL(pe.reference_no,'') AS ref
+               IFNULL(pe.party,'') AS party, IFNULL(pe.reference_no,'') AS ref,
+               pe.clearance_date AS cleared
         FROM `tabPayment Entry` pe WHERE {' AND '.join(pe_c)}
         UNION ALL
         SELECT je.name AS voucher, 'Journal Entry' AS doctype, je.posting_date AS date,
                ROUND(SUM(jea.debit - jea.credit), 2) AS amount, '' AS party,
-               IFNULL(je.cheque_no, IFNULL(je.user_remark,'')) AS ref
+               IFNULL(je.cheque_no, IFNULL(je.user_remark,'')) AS ref,
+               je.clearance_date AS cleared
         FROM `tabJournal Entry` je JOIN `tabJournal Entry Account` jea
           ON jea.parent=je.name AND jea.account=%(a)s
         WHERE {' AND '.join(je_c)} GROUP BY je.name
@@ -469,13 +477,15 @@ def bank_uncleared(company=None, account=None, from_date=None, to_date=None, sea
         f"""SELECT COUNT(*) n, COALESCE(SUM(ABS(t.amount)),0) v,
                    COALESCE(SUM(CASE WHEN t.amount > 0 THEN t.amount END),0) dr,
                    COALESCE(SUM(CASE WHEN t.amount < 0 THEN -t.amount END),0) cr,
-                   SUM(t.amount > 0) n_dr, SUM(t.amount < 0) n_cr
+                   SUM(t.amount > 0) n_dr, SUM(t.amount < 0) n_cr,
+                   SUM(t.cleared IS NOT NULL) n_cleared
             FROM ({union}) t""", p, as_dict=True)[0]
     rows = frappe.db.sql(
         f"SELECT * FROM ({union}) t ORDER BY t.date DESC, t.voucher DESC LIMIT %(lim)s OFFSET %(off)s",
         p, as_dict=True)
     for r in rows:
         r["amount"] = flt(r["amount"]); r["date"] = str(r.get("date") or "")
+        r["cleared"] = str(r["cleared"]) if r.get("cleared") else ""
 
     # Uncleared items CARRIED OVER from before the period (old outstanding cheques /
     # transfers) still belong to this period's closing-balance reconciliation — a
@@ -499,6 +509,7 @@ def bank_uncleared(company=None, account=None, from_date=None, to_date=None, sea
     return {"rows": rows, "total": int(agg.n or 0), "value": flt(agg.v), "start": st, "page_size": ps,
             "debit": round(flt(agg.dr), 2), "credit": round(flt(agg.cr), 2),
             "debit_n": int(agg.n_dr or 0), "credit_n": int(agg.n_cr or 0),
+            "cleared_n": int(agg.n_cleared or 0),
             "carryover_n": carry_n, "carryover_v": round(carry_v, 2)}
 
 
