@@ -20,7 +20,10 @@ items, on Justyol Morocco, MAD:
   cost       units × the product's average RECEIPT cost (Purchase Receipts, every
              re-buy included). The Souk app keeps only the first buy, so it is the
              fallback when a product has no receipt yet
-  profit     sales without VAT (÷ 1.2) − cost: gross, before delivery and ads
+  profit     sales − cost: gross, before delivery and ads. Sales stay VAT-inclusive, like every
+             management figure in the portal: Morocco's output VAT is almost all offset by input
+             VAT, the TVA really paid is a few thousand a month, so dividing by 1.2 would charge
+             each sale a 20% tax nobody pays (and market buys carry no deductible VAT either)
   after delivery
              on the orders whose parcel was delivered or returned: their profit, plus
              the delivery fee the customer paid, minus the courier cost per parcel
@@ -40,11 +43,10 @@ from accounting_portal.api.partners import (
 )
 
 VENDOR = "Jcuisine"
-VAT = 1.2
-CACHE_KEY = "ap_partners:souk:v2"
+CACHE_KEY = "ap_partners:souk:v3"
 SOUK_PERIODS = PERIODS + ("launch",)
-LOW_MARGIN = 25      # % gross: below it a product is flagged before ads and delivery eat it
-SCALE_MARGIN = 40    # % gross: worth more ad money when it also delivers
+LOW_MARGIN = 35      # % gross of the VAT-inclusive price: below it courier, returns and ads eat the sale
+SCALE_MARGIN = 50    # % gross: worth more ad money when it also delivers
 STOCK_DAYS = 5       # flag a restock when the stock covers fewer days of the last week's pace
 MIN_UNITS = 5        # no verdict on a product sold fewer times than this: one sale is not a pattern
 MIN_WEEK = 3         # ... nor a restock call on fewer than this many units in the last 7 days
@@ -121,7 +123,7 @@ def _stats(orders, cost):
     pcost = sum(cost.get(p, 0) * q for o in real for p, q, _a in o["lines"])
     nocost = sum(q for o in real for p, q, _a in o["lines"] if p not in cost)
     units = sum(q for o in real for _p, q, _a in o["lines"])
-    net = sales / VAT
+    net = sales
     return {"orders": len(orders), "real": len(real), "gone": len(orders) - len(real),
             "confirmed": sum(1 for o in real if o["conf"]), "units": round(units),
             "sales": round(sales), "avg": round(sales / len(real), 1) if real else None,
@@ -152,14 +154,14 @@ def _delivery(orders, cost):
     sales = sum(o["amt"] for o in dl)
 
     def gross(os_):
-        return sum(o["amt"] / VAT - sum(cost.get(p, 0) * q for p, q, _a in o["lines"]) for o in os_)
+        return sum(o["amt"] - sum(cost.get(p, 0) * q for p, q, _a in o["lines"]) for o in os_)
 
     gross_dl = gross(dl)
     fees = sum(o["fee"] * o["share"] for o in dl)
     parcels = sum(o["share"] for o in dl + rt)
     after = None
     if rate is not None:
-        after = round(gross_dl + fees / VAT - rate * parcels)
+        after = round(gross_dl + fees - rate * parcels)
     done = len(dl) + len(rt)
     open_ = [o for o in real if o["ls"] not in ("Delivered", "Returned")]
     # The bridge from the period's gross profit (all real orders) to "after delivery" (finished parcels
@@ -168,7 +170,7 @@ def _delivery(orders, cost):
     return {"delivered": len(dl), "returned": len(rt), "moving": len(moving), "waiting": waiting,
             "rate": round(len(dl) / done * 100, 1) if done else None,
             "delivered_sales": round(sales), "gross_delivered": round(gross_dl),
-            "fees": round(fees), "fees_net": round(fees / VAT), "free_shipping": sum(1 for o in dl if not o["fee"]),
+            "fees": round(fees), "fees_net": round(fees), "free_shipping": sum(1 for o in dl if not o["fee"]),
             "parcels": round(parcels), "open": len(open_), "open_profit": round(gross(open_)),
             "returned_profit": round(gross(rt)),
             "courier_rate": rate, "courier_month": month,
@@ -209,7 +211,7 @@ def _product_rows(prods, orders_all, cur, last7, cost, bought, stock, spent, tod
     for p in prods:
         a = alls.get(p.pid, {"u": 0, "s": 0, "dl": 0, "rt": 0})
         c = cost.get(p.pid)
-        net = a["s"] / VAT
+        net = a["s"]
         margin = round((net - c * a["u"]) / net * 100, 1) if c and net > 0 else None
         done = a["dl"] + a["rt"]
         drate = round(a["dl"] / done * 100) if done >= 5 else None
@@ -301,7 +303,7 @@ def _build(key):
             continue
         x = by_day.setdefault(o["d"], [0, 0.0, 0.0])
         x[0] += 1; x[1] += o["amt"]
-        x[2] += o["amt"] / VAT - sum(cost.get(p, 0) * q for p, q, _a in o["lines"])
+        x[2] += o["amt"] - sum(cost.get(p, 0) * q for p, q, _a in o["lines"])
     series = []
     for d in days:
         n, s, pr = by_day.get(d, (0, 0.0, 0.0))

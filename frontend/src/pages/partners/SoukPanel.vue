@@ -54,7 +54,7 @@
           <article class="sk-card">
             <div class="sk-card-top">{{ L("الربح الإجمالي", "Gross profit") }}<span class="sk-tag" :class="marginTone(H.margin)">{{ H.margin == null ? "—" : H.margin + "%" }}</span></div>
             <div class="sk-card-num" dir="ltr">{{ money(H.profit) }} <small>{{ MAD }}</small></div>
-            <div class="sk-card-note">{{ L("على كل الطلبات الحقيقية", "On all real orders") }} (<b dir="ltr">{{ n(H.real) }}</b>){{ L("، حتى اللي لسه في الطريق: المبيعات من غير الضريبة ناقص تكلفة الشراء — قبل المرتجعات وتكلفة التوصيل والإعلانات", ", including those still on the way: sales without VAT minus the purchase cost — before returns, courier cost and ads") }}</div>
+            <div class="sk-card-note">{{ L("على كل الطلبات الحقيقية", "On all real orders") }} (<b dir="ltr">{{ n(H.real) }}</b>){{ L("، حتى اللي لسه في الطريق: المبيعات (بالسعر اللي الزبون دفعه) ناقص تكلفة الشراء — قبل المرتجعات وتكلفة التوصيل والإعلانات", ", including those still on the way: sales (the price the customer paid) minus the purchase cost — before returns, courier cost and ads") }}</div>
           </article>
           <article class="sk-card">
             <div class="sk-card-top">{{ L("بعد التوصيل", "After delivery") }}<span class="sk-tag" :class="(DL.after_delivery || 0) >= 0 ? 'good' : 'bad'">{{ n(DL.delivered) }} {{ L("اتسلّم", "delivered") }}</span></div>
@@ -186,7 +186,7 @@
       </section>
 
       <p class="sk-foot">
-        {{ L("المبيعات بالدرهم شاملة الضريبة ومن غير رسوم التوصيل · الربح = المبيعات ÷ 1.2 − متوسط تكلفة الشراء من إيصالات الاستلام · الإعلانات مش محسوبة لسه لأن صرف Meta مش متسجّل لكل براند", "MAD, VAT included, delivery fee out · profit = sales ÷ 1.2 − the average receipt cost · ads are not in yet: Meta spend is not booked per brand") }}
+        {{ L("المبيعات بالدرهم شاملة الضريبة ومن غير رسوم التوصيل · الربح = المبيعات − متوسط تكلفة الشراء من إيصالات الاستلام (من غير خصم الضريبة: الـTVA اللي بتتدفع فعلًا قليلة جدًا) · الإعلانات مش محسوبة لسه لأن صرف Meta مش متسجّل لكل براند", "MAD, VAT included, delivery fee out · profit = sales − the average receipt cost (VAT not taken off: the TVA actually paid is very small) · ads are not in yet: Meta spend is not booked per brand") }}
         <span v-if="D.generated_at"> · {{ L("محدّث", "Updated") }} <span dir="ltr">{{ D.generated_at.slice(11) }}</span></span>
       </p>
     </template>
