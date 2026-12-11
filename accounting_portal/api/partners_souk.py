@@ -43,7 +43,7 @@ from accounting_portal.api.partners import (
 )
 
 VENDOR = "Jcuisine"
-CACHE_KEY = "ap_partners:souk:v3"
+CACHE_KEY = "ap_partners:souk:v4"
 SOUK_PERIODS = PERIODS + ("launch",)
 LOW_MARGIN = 35      # % gross of the VAT-inclusive price: below it courier, returns and ads eat the sale
 SCALE_MARGIN = 50    # % gross: worth more ad money when it also delivers
@@ -313,6 +313,9 @@ def _build(key):
                        "views": v, "carts": a, "store_orders": so})
     fv = [fn[d] for d in fn if d0 <= d <= d1]
     views, carts, sorders = (sum(x[i] for x in fv) for i in range(3))
+    # Shopify's snapshot lands a day late: no snapshot in the window is "not in yet", not zero visits
+    if not fv:
+        views = carts = sorders = None
     funnel = {"views": views, "carts": carts, "orders": sorders, "days": len(fv),
               "cart_rate": round(carts / views * 100, 1) if views else None,
               "cvr": round(sorders / views * 100, 2) if views else None}

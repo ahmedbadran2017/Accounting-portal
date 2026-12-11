@@ -74,8 +74,9 @@
           </article>
           <article class="sk-card">
             <div class="sk-card-top">{{ L("زيارات متجر Jcuisine", "Jcuisine store visits") }}<span class="sk-tag flat">{{ F.cvr == null ? "—" : F.cvr + "%" }}</span></div>
-            <div class="sk-card-num" dir="ltr">{{ n(F.views) }}</div>
-            <div class="sk-card-note">{{ L("طلبات من المتجر", "Store orders") }} <b dir="ltr">{{ n(F.orders) }}</b> · {{ L("نسبة التحويل = الطلبات ÷ الزيارات (Shopify، متأخرة يوم)", "Conversion = orders ÷ visits (Shopify, a day behind)") }}</div>
+            <div class="sk-card-num" dir="ltr">{{ F.views == null ? "—" : n(F.views) }}</div>
+            <div v-if="F.views == null" class="sk-card-note">{{ L("أرقام Shopify بتوصل متأخرة يوم، فالفترة دي لسه ما وصلتش — شوف آخر 7 أيام", "Shopify's figures arrive a day late, so this period is not in yet — see the last 7 days") }}</div>
+            <div v-else class="sk-card-note">{{ L("طلبات من المتجر", "Store orders") }} <b dir="ltr">{{ n(F.orders) }}</b> · {{ L("نسبة التحويل = الطلبات ÷ الزيارات (Shopify، متأخرة يوم)", "Conversion = orders ÷ visits (Shopify, a day behind)") }}</div>
           </article>
         </div>
       </div>
