@@ -16,7 +16,7 @@
         </div>
       </div>
       <div class="jp-actions">
-        <button type="button" class="jp-icon-btn" :aria-label="L('تحديث', 'Refresh')" :class="{ spin: loading }" @click="load(true)">
+        <button type="button" class="jp-icon-btn" :aria-label="L('تحديث', 'Refresh')" :class="{ spin: loading || soukBusy }" @click="refresh()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3M21 4v5h-5" /></svg>
         </button>
         <button type="button" class="jp-pill-btn" @click="toggleLang">{{ lang === "ar" ? "EN" : "عربي" }}</button>
@@ -57,14 +57,21 @@
         </button>
       </div>
 
-      <div v-if="err && !data" class="jp-error">
+      <!-- two dashboards: the whole company, and the Souk · Jcuisine line on its own -->
+      <div v-if="!isPhone" class="jp-views" role="tablist" :aria-label="L('اللوحة', 'Dashboard')">
+        <button type="button" role="tab" :aria-selected="!soukOn" :class="{ on: !soukOn }" @click="setView('main')">{{ L("الشركة كلها", "Whole company") }}</button>
+        <button type="button" role="tab" :aria-selected="soukOn" :class="{ on: soukOn }" @click="setView('souk')">Souk · Jcuisine</button>
+      </div>
+      <SoukPanel v-if="soukOn" ref="soukRef" :lang="lang" :is-phone="isPhone" />
+
+      <div v-if="err && !data && !soukOn" class="jp-error">
         <b>{{ L("الأرقام ما اتحملتش", "The numbers did not load") }}</b>
         <span>{{ err }}</span>
         <button type="button" class="jp-red-btn" @click="load(true)">{{ L("حاول تاني", "Try again") }}</button>
       </div>
       <div v-if="toastMsg" class="jp-toast" role="status">{{ toastMsg }}</div>
 
-      <template v-if="data">
+      <template v-if="data && !soukOn">
         <!-- ══ PERIOD (today / yesterday / 7 days / 30 days / this month / last month) ══ -->
         <section v-if="show('today')" class="jp-sec">
           <div class="jp-sec-head">
@@ -315,7 +322,7 @@
         </footer>
       </template>
 
-      <div v-if="!data && loading" class="jp-skel">
+      <div v-if="!data && loading && !soukOn" class="jp-skel">
         <div class="sk hero"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>
       </div>
     </main>
@@ -342,6 +349,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import api from "@/services/api";
 import { useAuth } from "@/composables/useAuth";
 import { LOGO_URL, asset } from "@/utils/constants";
+import SoukPanel from "./SoukPanel.vue";
 
 const M_ = "accounting_portal.api.partners.";
 const LOGO = LOGO_URL;
@@ -368,9 +376,17 @@ const TABS = [
   { k: "month", label: () => L("الشهر", "Month"), icon: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4" },
   { k: "cash", label: () => L("الفلوس", "Cash"), icon: "M3 7h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2h11M17 13h.01" },
   { k: "trend", label: () => L("الاتجاه", "Trend"), icon: "M3 17l5-5 4 3 6-8M21 7h-4M21 7v4" },
+  { k: "souk", label: () => "Souk", icon: "M4 9h16l-1.5 10.5a1 1 0 0 1-1 .5h-11a1 1 0 0 1-1-.5zM8 9l2-5M16 9l-2-5M9 13v3M15 13v3" },
 ];
-const TAB_TITLE = { today: () => PERIOD_TITLE[period.value] ? PERIOD_TITLE[period.value]() : L("النهارده", "Today"), month: () => L("الشهر لحد النهارده", "Month to date"), cash: () => L("الفلوس والمخزون", "Cash and stock"), trend: () => L("آخر 12 شهر", "Last 12 months") };
+const TAB_TITLE = { today: () => PERIOD_TITLE[period.value] ? PERIOD_TITLE[period.value]() : L("النهارده", "Today"), month: () => L("الشهر لحد النهارده", "Month to date"), cash: () => L("الفلوس والمخزون", "Cash and stock"), trend: () => L("آخر 12 شهر", "Last 12 months"), souk: () => "Souk · Jcuisine" };
 const show = (k) => !isPhone.value || tab.value === k;
+// Souk · Jcuisine is its own dashboard: a switch on the desktop, a tab on the phone.
+const deskView = ref(stored("jp_view", "main"));
+const soukOn = computed(() => (isPhone.value ? tab.value === "souk" : deskView.value === "souk"));
+function setView(v) { deskView.value = v; store("jp_view", v); }
+const soukRef = ref(null);
+const soukBusy = computed(() => !!(soukRef.value && soukRef.value.loading));
+function refresh() { if (soukOn.value && soukRef.value) soukRef.value.reload(true); else load(true); }
 const scroller = ref(null);
 function go(k) { tab.value = k; store("jp_tab", k); play(); if (scroller.value) scroller.value.scrollTop = 0; }
 
@@ -669,7 +685,7 @@ const pull = ref(0);
 let y0 = null;
 function pullStart(e) { if (!isPhone.value || !scroller.value || scroller.value.scrollTop > 0) { y0 = null; return; } y0 = e.touches[0].clientY; }
 function pullMove(e) { if (y0 === null) return; const dy = e.touches[0].clientY - y0; pull.value = dy > 0 ? Math.min(90, dy * 0.5) : 0; }
-function pullEnd() { if (pull.value > 60) load(true); pull.value = 0; y0 = null; }
+function pullEnd() { if (pull.value > 60) refresh(); pull.value = 0; y0 = null; }
 
 // ── install + notifications ──
 const toastMsg = ref("");
@@ -839,6 +855,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--red); outline-o
 
 .jp-main { flex: 1; width: 100%; max-width: 1360px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 22px; }
 .jp-sec { display: flex; flex-direction: column; gap: 14px; }
+.jp-views { display: inline-flex; align-self: flex-start; gap: 2px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+.jp-views button { border: 0; background: transparent; border-radius: 10px; padding: 9px 18px; font-size: 14px; font-weight: 700; color: var(--ink2); }
+.jp-views button.on { background: var(--blk); color: #fff; }
 .jp-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .jp-sec-head h2 { margin: 0; font-size: 20px; font-weight: 700; }
 .jp-sec-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
@@ -1089,7 +1108,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--red); outline-o
 .jp-pull { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; color: var(--mut); overflow: hidden; transition: height .2s; }
 .jp-pull svg { width: 16px; height: 16px; }
 .jp-tabs { position: fixed; z-index: 25; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -8px 20px rgba(16,24,40,.06);
-  padding: 6px 8px calc(env(safe-area-inset-bottom, 0px) + 8px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  padding: 6px 8px calc(env(safe-area-inset-bottom, 0px) + 8px); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .jp-tabs button { position: relative; border: 0; background: transparent; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--mut); font-size: 11.5px; font-weight: 700; transition: color .2s; }
 .jp-tabs button svg { width: 22px; height: 22px; }
 .jp-tabs button i { position: absolute; top: -7px; width: 28px; height: 3px; border-radius: 0 0 3px 3px; background: transparent; }

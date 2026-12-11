@@ -52,6 +52,9 @@ Deeper reference:
   them). Installable phone app: `/partners-sw.js` + `/partners.webmanifest` are served from the site root by
   `PartnersPwaRenderer` (`page_renderer` hook), sources in `accounting_portal/pwa/` (file names with `_`: `get_app_path` scrubs `-`). Push = empty VAPID-signed
   pushes (PyJWT + cryptography, no pywebpush); the worker fetches `digest` for the text.
+  Its "Souk · Jcuisine" view (desktop switch, phone tab; `api/partners_souk.py`, `pages/partners/SoukPanel.vue`)
+  follows the Morocco local-sourcing line: `LP Souk Product` items sold under the Shopify vendor Jcuisine. Cost =
+  average Purchase Receipt cost (the Souk app keeps only the first buy); profit is gross, ads not included.
 - `accounting_portal/patches/` + `patches.txt`.
 - `frontend/` — Vue 3 + Vite + Tailwind + vue-i18n.
   - Locales: `src/locales/{en,ar,fr}.json`. Arabic is RTL. All three must stay in parity.
