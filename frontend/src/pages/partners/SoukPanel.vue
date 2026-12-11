@@ -54,12 +54,18 @@
           <article class="sk-card">
             <div class="sk-card-top">{{ L("الربح الإجمالي", "Gross profit") }}<span class="sk-tag" :class="marginTone(H.margin)">{{ H.margin == null ? "—" : H.margin + "%" }}</span></div>
             <div class="sk-card-num" dir="ltr">{{ money(H.profit) }} <small>{{ MAD }}</small></div>
-            <div class="sk-card-note">{{ L("المبيعات من غير الضريبة ناقص تكلفة الشراء الفعلية — قبل التوصيل والإعلانات", "Sales without VAT minus the real purchase cost — before delivery and ads") }}</div>
+            <div class="sk-card-note">{{ L("على كل الطلبات الحقيقية", "On all real orders") }} (<b dir="ltr">{{ n(H.real) }}</b>){{ L("، حتى اللي لسه في الطريق: المبيعات من غير الضريبة ناقص تكلفة الشراء — قبل المرتجعات وتكلفة التوصيل والإعلانات", ", including those still on the way: sales without VAT minus the purchase cost — before returns, courier cost and ads") }}</div>
           </article>
           <article class="sk-card">
             <div class="sk-card-top">{{ L("بعد التوصيل", "After delivery") }}<span class="sk-tag" :class="(DL.after_delivery || 0) >= 0 ? 'good' : 'bad'">{{ n(DL.delivered) }} {{ L("اتسلّم", "delivered") }}</span></div>
             <div class="sk-card-num" dir="ltr">{{ DL.after_delivery == null ? "—" : money(DL.after_delivery) }} <small>{{ MAD }}</small></div>
-            <div class="sk-card-note">{{ L("على الطلبات اللي اتسلّمت أو رجعت: الربح + رسوم التوصيل − تكلفة Cathedis", "On parcels delivered or returned: profit + delivery fee − Cathedis cost") }}<template v-if="DL.courier_rate"> · {{ L("الطرد", "a parcel") }} <b dir="ltr">{{ DL.courier_rate }}</b> {{ MAD }} {{ L("حسب فاتورة", "per the bill of") }} {{ monthName(DL.courier_month) }}</template></div>
+            <div class="sk-card-note">{{ L("على الطلبات اللي خلصت بس (اتسلّمت أو رجعت):", "Only on finished parcels (delivered or returned):") }}</div>
+            <ul v-if="DL.gross_delivered != null" class="sk-bridge">
+              <li><span>{{ L("ربح اللي اتسلّم", "Profit of delivered") }} (<b dir="ltr">{{ n(DL.delivered) }}</b>)</span><b dir="ltr">{{ money(DL.gross_delivered) }}</b></li>
+              <li><span>+ {{ L("رسوم توصيل من الزبون", "Delivery fees paid") }}<em v-if="DL.free_shipping"> · {{ n(DL.free_shipping) }} {{ L("طلب شحنه مجاني", "shipped free") }}</em></span><b dir="ltr">{{ money(DL.fees_net) }}</b></li>
+              <li v-if="DL.courier_rate"><span>− Cathedis <b dir="ltr">{{ n(DL.parcels) }}</b> {{ L("طرد ×", "parcels ×") }} <b dir="ltr">{{ DL.courier_rate }}</b> <em>({{ L("فاتورة", "bill of") }} {{ monthName(DL.courier_month) }})</em></span><b dir="ltr">−{{ money(DL.courier_cost) }}</b></li>
+              <li v-if="DL.open" class="sk-bridge-open"><span>{{ L("مش محسوب لسه:", "Not counted yet:") }} <b dir="ltr">{{ n(DL.open) }}</b> {{ L("طلب في الطريق، ربحهم", "orders on the way, profit") }}</span><b dir="ltr">{{ money(DL.open_profit) }}</b></li>
+            </ul>
           </article>
           <article class="sk-card">
             <div class="sk-card-top">{{ L("نسبة التسليم", "Delivery rate") }}<span class="sk-tag" :class="DL.rate == null ? 'flat' : DL.rate >= 80 ? 'good' : 'bad'">{{ n(DL.returned) }} {{ L("رجع", "returned") }}</span></div>
@@ -370,6 +376,12 @@ const stages = computed(() => STAGES.map(([k, ar, en]) => ({ k, label: L(ar, en)
 .sk-card-num small { font-size: 12px; font-weight: 600; color: var(--mut); letter-spacing: 0; }
 .sk-card-note { font-size: 11.5px; color: var(--mut); line-height: 1.45; }
 .sk-card-note b { color: var(--ink2); }
+.sk-bridge { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--mut); }
+.sk-bridge li { display: flex; justify-content: space-between; gap: 8px; }
+.sk-bridge li > b { color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sk-bridge em { font-style: normal; opacity: .8; }
+.sk-bridge-open { border-top: 1px dashed var(--line); padding-top: 4px; margin-top: 2px; }
+.phone .sk-bridge { font-size: 10.5px; }
 .sk-tag { font-size: 11.5px; font-weight: 800; border-radius: 999px; padding: 2px 9px; background: var(--bg3); color: var(--ink2); font-family: "Plus Jakarta Sans", sans-serif; white-space: nowrap; }
 .sk-tag.good { background: var(--grn0); color: var(--grn7); }
 .sk-tag.bad { background: var(--red0); color: var(--red7); }

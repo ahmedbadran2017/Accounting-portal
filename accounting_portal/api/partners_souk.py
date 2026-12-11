@@ -41,7 +41,7 @@ from accounting_portal.api.partners import (
 
 VENDOR = "Jcuisine"
 VAT = 1.2
-CACHE_KEY = "ap_partners:souk:v1"
+CACHE_KEY = "ap_partners:souk:v2"
 SOUK_PERIODS = PERIODS + ("launch",)
 LOW_MARGIN = 25      # % gross: below it a product is flagged before ads and delivery eat it
 SCALE_MARGIN = 40    # % gross: worth more ad money when it also delivers
@@ -150,16 +150,28 @@ def _delivery(orders, cost):
     moving = [o for o in real if o["ls"] in ("Shipped", "Label Printed", "Label Generated")]
     waiting = len(real) - len(dl) - len(rt) - len(moving)
     sales = sum(o["amt"] for o in dl)
-    pcost = sum(cost.get(p, 0) * q for o in dl for p, q, _a in o["lines"])
+
+    def gross(os_):
+        return sum(o["amt"] / VAT - sum(cost.get(p, 0) * q for p, q, _a in o["lines"]) for o in os_)
+
+    gross_dl = gross(dl)
     fees = sum(o["fee"] * o["share"] for o in dl)
     parcels = sum(o["share"] for o in dl + rt)
     after = None
     if rate is not None:
-        after = round(sales / VAT - pcost + fees / VAT - rate * parcels)
+        after = round(gross_dl + fees / VAT - rate * parcels)
     done = len(dl) + len(rt)
+    open_ = [o for o in real if o["ls"] not in ("Delivered", "Returned")]
+    # The bridge from the period's gross profit (all real orders) to "after delivery" (finished parcels
+    # only): the open orders' profit is not lost, it lands when they are delivered; the returned ones earn
+    # nothing but still cost a courier trip. Most Souk orders ship free (fee 0 above ~129 MAD).
     return {"delivered": len(dl), "returned": len(rt), "moving": len(moving), "waiting": waiting,
             "rate": round(len(dl) / done * 100, 1) if done else None,
-            "delivered_sales": round(sales), "fees": round(fees), "courier_rate": rate, "courier_month": month,
+            "delivered_sales": round(sales), "gross_delivered": round(gross_dl),
+            "fees": round(fees), "fees_net": round(fees / VAT), "free_shipping": sum(1 for o in dl if not o["fee"]),
+            "parcels": round(parcels), "open": len(open_), "open_profit": round(gross(open_)),
+            "returned_profit": round(gross(rt)),
+            "courier_rate": rate, "courier_month": month,
             "courier_cost": round(rate * parcels) if rate is not None else None, "after_delivery": after}
 
 
@@ -274,7 +286,8 @@ def _build(key):
         prev = [o for o in orders if p0 <= o["d"] <= p1 and o["created"] <= until]
     head = _stats(cur, cost)
     prev_stats = _stats(prev, cost) if prev is not None else None
-    mo = _morocco_by_day(d0, d1)
+    # share of Morocco only over the days Souk existed: a window reaching before launch would dilute it
+    mo = _morocco_by_day(max(d0, launch), d1)
     mo_sales = sum(mo.values())
     head["share"] = round(head["sales"] / mo_sales * 100, 1) if mo_sales else None
 
