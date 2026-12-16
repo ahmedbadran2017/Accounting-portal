@@ -25,6 +25,8 @@ _PREFIXES = (
     "ap_headline:",
     # heavy reads found uncached in the 2026-09-16 sweep
     "ap_coaaudit:", "ap_cashrev:", "ap_pnl:",
+    # investors: the shared venture-by-month read
+    "ap_investors:",
 )
 
 

@@ -1,0 +1,161 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-16 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "investor_account",
+  "company",
+  "date_from",
+  "date_to",
+  "status",
+  "venture_profit_usd",
+  "gross_share_usd",
+  "carry_in_usd",
+  "operator_pct",
+  "amount_usd",
+  "carry_out_usd",
+  "amount_deal",
+  "deal_currency",
+  "drawn_usd",
+  "journal_entry",
+  "approved_by",
+  "approved_on",
+  "note",
+  "snapshot"
+ ],
+ "fields": [
+  {
+   "fieldname": "investor_account",
+   "fieldtype": "Link",
+   "label": "Investor capital account",
+   "options": "Account",
+   "reqd": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company"
+  },
+  {
+   "fieldname": "date_from",
+   "fieldtype": "Date",
+   "label": "From",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "date_to",
+   "fieldtype": "Date",
+   "label": "To",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Approved\nPosted",
+   "default": "Approved",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "venture_profit_usd",
+   "fieldtype": "Float",
+   "label": "Venture profit (USD)"
+  },
+  {
+   "fieldname": "gross_share_usd",
+   "fieldtype": "Float",
+   "label": "Share of venture profit before the operator's half (USD)"
+  },
+  {
+   "fieldname": "carry_in_usd",
+   "fieldtype": "Float",
+   "label": "Loss carried in (USD)"
+  },
+  {
+   "fieldname": "operator_pct",
+   "fieldtype": "Float",
+   "label": "Operator's share %"
+  },
+  {
+   "fieldname": "amount_usd",
+   "fieldtype": "Float",
+   "label": "Investor's amount (USD)",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "carry_out_usd",
+   "fieldtype": "Float",
+   "label": "Loss carried out (USD)"
+  },
+  {
+   "fieldname": "amount_deal",
+   "fieldtype": "Float",
+   "label": "Investor's amount in deal currency"
+  },
+  {
+   "fieldname": "deal_currency",
+   "fieldtype": "Data",
+   "label": "Deal currency"
+  },
+  {
+   "fieldname": "drawn_usd",
+   "fieldtype": "Float",
+   "label": "Drawn inside the cycle (USD)"
+  },
+  {
+   "fieldname": "journal_entry",
+   "fieldtype": "Link",
+   "label": "Journal Entry",
+   "options": "Journal Entry"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved by",
+   "options": "User"
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved on"
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note to the investor"
+  },
+  {
+   "fieldname": "snapshot",
+   "fieldtype": "Long Text",
+   "label": "Figures at approval (JSON)",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-16 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Accounting Portal",
+ "name": "Investor Cycle",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
