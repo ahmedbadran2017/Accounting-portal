@@ -33,10 +33,7 @@
           </label>
           <label class="block"><span class="text-micro font-semibold text-ink-3">{{ L("Cycle", "الدورة", "Cycle") }}</span>
             <select v-model.number="f.cycle_months" :disabled="ro" class="fld fld-md w-full mt-1">
-              <option :value="1">{{ L("monthly", "كل شهر", "mensuel") }}</option>
-              <option :value="3">{{ L("quarterly", "كل 3 شهور", "trimestriel") }}</option>
-              <option :value="6">{{ L("half-yearly", "كل 6 شهور", "semestriel") }}</option>
-              <option :value="12">{{ L("yearly", "كل سنة", "annuel") }}</option>
+              <option v-for="n in 12" :key="n" :value="n">{{ cycleLabel(n) }}</option>
             </select>
           </label>
           <label class="block"><span class="text-micro font-semibold text-ink-3">{{ L("Counted from", "الحساب من", "Compté depuis") }}</span>
@@ -90,6 +87,14 @@ import { A, useInv } from "./useInv";
 const props = defineProps({ inv: { type: Object, required: true } });
 const emit = defineEmits(["close", "saved"]);
 const { L } = useInv();
+
+// any length from 1 to 12 months: each investor's agreement sets its own (e.g. 4 months)
+function cycleLabel(n) {
+  const named = { 1: L("monthly", "كل شهر", "mensuel"), 3: L("quarterly", "كل 3 شهور", "trimestriel"),
+                  6: L("half-yearly", "كل 6 شهور", "semestriel"), 12: L("yearly", "كل سنة", "annuel") };
+  const ar = n === 2 ? "كل شهرين" : `كل ${n} ${n > 10 ? "شهر" : "شهور"}`;
+  return named[n] || L(`every ${n} months`, ar, `tous les ${n} mois`);
+}
 
 const ro = computed(() => !props.inv.can_manage);
 const t = props.inv.terms;

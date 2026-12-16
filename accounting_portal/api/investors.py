@@ -654,9 +654,9 @@ def set_investor_terms(account=None, terms=None):
     op = 50.0 if t.get("operator_pct") in (None, "") else flt(t.get("operator_pct"))
     if not 0 <= op <= 100:
         frappe.throw("The operator's share must be between 0 and 100")
-    n = int(t.get("cycle_months") or 3)
-    if n not in (1, 3, 6, 12):
-        frappe.throw("A cycle is 1, 3, 6 or 12 months")
+    n = int(flt(t.get("cycle_months") or 3))
+    if not 1 <= n <= 12:
+        frappe.throw("A cycle is between 1 and 12 months")
     loss = t.get("loss_mode") or "carry"
     if loss not in ("carry", "capital"):
         frappe.throw("loss_mode must be carry or capital")
