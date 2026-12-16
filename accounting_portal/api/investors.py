@@ -97,7 +97,10 @@ def _rate(ccy, m):
     """Units of `ccy` per USD at the end of month `m` (Currency Exchange)."""
     if not ccy or ccy == "USD":
         return 1.0
-    memo = frappe.local.__dict__.setdefault("ap_inv_rates", {})
+    # frappe.local is a werkzeug Local: it has no __dict__, so the memo is set as an attribute
+    memo = getattr(frappe.local, "ap_inv_rates", None)
+    if memo is None:
+        memo = frappe.local.ap_inv_rates = {}
     k = (ccy, m)
     if k in memo:
         return memo[k]
