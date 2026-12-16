@@ -39,7 +39,7 @@
           <div class="rounded-[12px] bg-white/[.07] px-3.5 py-3">
             <div class="text-micro text-white/70">{{ L("His slice of the stock", "حصته من المخزون", "Sa part du stock") }}</div>
             <div class="text-display font-extrabold tnum" dir="ltr">{{ lastMonth ? fmt(lastMonth.share_pct, 1) + '%' : '—' }}</div>
-            <div class="text-micro text-white/70">{{ L("× his half", "× نصه", "× sa moitié") }} {{ fmt(100 - d.terms.operator_pct) }}% · {{ lastMonth ? monthName(lastMonth.month) : '' }}</div>
+            <div class="text-micro text-white/70">{{ L("× his part", "× نصيبه", "× sa part") }} {{ fmt(100 - d.terms.operator_pct) }}% · {{ lastMonth ? monthName(lastMonth.month) : '' }}</div>
           </div>
           <div class="rounded-[12px] bg-white/[.07] px-3.5 py-3">
             <div class="text-micro text-white/70">{{ L("Paid to him", "اتصرف له", "Versé") }}</div>
@@ -86,7 +86,7 @@
                 <th class="px-3 py-2 text-end">{{ L("Stock", "المخزون", "Stock") }}</th>
                 <th class="px-3 py-2 text-end">{{ L("Slice", "الحصة", "Part") }}</th>
                 <th class="px-3 py-2 text-end">{{ L("Slice's profit", "ربح الحصة", "Bénéfice de la part") }}</th>
-                <th class="px-3 py-2 text-end">{{ L("His half", "نصه", "Sa moitié") }}</th>
+                <th class="px-3 py-2 text-end">{{ L("His part", "نصيبه", "Sa part") }}</th>
               </tr></thead>
               <tbody>
                 <tr v-for="m in d.months" :key="m.month" class="border-t border-line-hair" :class="m.flags.includes('open') ? 'text-ink-3' : ''">
@@ -136,11 +136,12 @@
                 <template v-if="c.drawn"><span class="text-ink-3">{{ L("paid inside it", "اتصرف جواها", "versé pendant") }}</span><span class="text-end tnum" dir="ltr">{{ fmt(c.drawn) }}</span></template>
               </div>
               <div v-if="c.flags.filter(f => f !== 'open').length" class="mt-1.5 text-micro text-tone-warn">{{ c.flags.filter(f => f !== 'open').map(flagText).join(" · ") }}</div>
+              <div v-if="c.pending_approval" class="mt-1 text-micro text-tone-warn">{{ L("Its entry is waiting for an approver (Activity).", "القيد مستني اعتماد (من Activity).", "Écriture en attente d'approbation.") }}</div>
               <div v-if="c.journal_entry" class="mt-1 text-micro text-ink-3">{{ L("booked as", "اتقيدت في", "comptabilisé :") }} {{ c.journal_entry }}</div>
               <div v-if="d.can_manage && c.status !== 'open'" class="mt-2 flex gap-2 flex-wrap">
                 <UiButton v-if="c.from === nextToClose" variant="primary" size="xs" @click="closing = c">{{ L("Close this cycle", "إقفال الدورة", "Clôturer") }}</UiButton>
-                <UiButton v-if="c.status === 'closed' && c.amount > 0" variant="secondary" size="xs" :disabled="busy" @click="postCycle(c)">{{ L("Book it", "قيدها", "Comptabiliser") }}</UiButton>
-                <UiButton v-if="c.status === 'closed'" variant="quiet" size="xs" :disabled="busy" @click="reopen(c)">{{ L("Reopen", "فتحها تاني", "Rouvrir") }}</UiButton>
+                <UiButton v-if="c.status === 'closed' && c.amount > 0 && !c.pending_approval" variant="secondary" size="xs" :disabled="busy" @click="postCycle(c)">{{ L("Book it", "قيدها", "Comptabiliser") }}</UiButton>
+                <UiButton v-if="c.status === 'closed' && !c.pending_approval" variant="quiet" size="xs" :disabled="busy" @click="reopen(c)">{{ L("Reopen", "فتحها تاني", "Rouvrir") }}</UiButton>
               </div>
             </div>
             <div v-if="!d.cycles.length" class="text-small text-ink-3 px-1 py-3">{{ L("No cycle yet.", "مفيش دورات لسه.", "Aucun cycle.") }}</div>

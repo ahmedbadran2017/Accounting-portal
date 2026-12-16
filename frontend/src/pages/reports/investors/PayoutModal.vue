@@ -45,6 +45,7 @@ import api from "@/services/api";
 import Icon from "@/components/Icon.vue";
 import UiButton from "@/components/UiButton.vue";
 import SearchSelect from "@/components/SearchSelect.vue";
+import { newClientKey } from "@/utils/helpers";
 import { A, useInv } from "./useInv";
 
 const props = defineProps({ inv: { type: Object, required: true } });
@@ -52,7 +53,9 @@ const emit = defineEmits(["close", "done"]);
 const { L, signed } = useInv();
 
 const amount = ref(null);
-const date = ref(new Date().toISOString().slice(0, 10));
+// minted when the form opens: a double-click reuses it, a genuine second payout gets its own
+const clientKey = newClientKey();
+const date = ref(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10));
 const bank = ref("");
 const note = ref("");
 const banks = ref([]);
@@ -70,7 +73,7 @@ onMounted(async () => {
 async function save() {
   busy.value = true; error.value = "";
   try {
-    const r = await api.call(`${A}.record_payout`, { account: props.inv.account, amount: amount.value, bank_account: bank.value, posting_date: date.value, note: note.value });
+    const r = await api.call(`${A}.record_payout`, { client_key: clientKey, account: props.inv.account, amount: amount.value, bank_account: bank.value, posting_date: date.value, note: note.value });
     emit("done", r?.status === "Posted"
       ? L("Payout booked as ", "الصرف اتقيد في ", "Versement comptabilisé : ") + (r.voucher_no || "")
       : L("Payout sent for approval.", "الصرف اتبعت للاعتماد.", "Versement envoyé pour approbation."));

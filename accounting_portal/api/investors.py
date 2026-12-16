@@ -155,7 +155,7 @@ def bust():
 
 def _venture_raw(m0, m1):
     d0, d1 = f"{m0}-01", _month_end(m1)
-    by = {m: {k: 0.0 for k in _BUCKETS} for m in _months(m0, m1)}
+    by = {m: {**{k: 0.0 for k in _BUCKETS}, "_norate": 0} for m in _months(m0, m1)}
     for company in (SALES, SRC):
         keys = [k for k, (co, _p, _c) in _BUCKETS.items() if co == company]
         parts, sel, likes = [], [], []
@@ -177,6 +177,8 @@ def _venture_raw(m0, m1):
         ccy = _co_ccy(company)
         for r in rows:
             if r.m in by:
+                if ccy != "USD" and not _rate(ccy, r.m):
+                    by[r.m]["_norate"] = 1
                 for key in keys:
                     by[r.m][key] += _usd(flt(r.get(key)), ccy, r.m)
     return by
@@ -203,6 +205,8 @@ def _venture(m0=VENTURE_FROM, m1=None):
                 flags.append("ads_low")
             if v["sales"] > 0 and v["cogs"] > 0.8 * v["sales"]:
                 flags.append("cogs_high")
+            if v["_norate"]:
+                flags.append("rate_missing")
             if ads > 0:
                 ads_seen.append(ads)
             rows.append({
@@ -210,7 +214,7 @@ def _venture(m0=VENTURE_FROM, m1=None):
                 "cogs": round(v["cogs"]), "courier": round(v["courier"]),
                 "ads": round(ads), "ads_morocco": round(v["ads"]), "ads_maslak": round(v["ads_src"]),
                 "profit": round(profit), "rate_mad": _rate("MAD", m),
-                "flags": flags, "ready": not ({"open", "courier_missing", "ads_low"} & set(flags)),
+                "flags": flags, "ready": not ({"open", "courier_missing", "ads_low", "rate_missing"} & set(flags)),
             })
         return rows
 
@@ -265,14 +269,17 @@ def _accounts():
 def _profit_account(acc):
     """The account his profit and drawings run through, found by his name:
     a liability in the same company with his name and 'PROFIT' in it."""
-    key = _display_name(acc.account_name).upper()[:12]
-    for a in frappe.db.sql(
+    name = _display_name(acc.account_name).upper().strip()
+    if len(name) < 4:
+        return None
+    # the whole name as a word, never a fragment: "ALI" must not pick "KHALID … PROFIT"
+    pat = re.compile(r"(?<![A-Z])" + re.escape(name) + r"(?![A-Z])")
+    hits = [a.name for a in frappe.db.sql(
             """SELECT name, account_name FROM `tabAccount`
                WHERE company=%s AND is_group=0 AND root_type='Liability'
-                 AND account_name LIKE '%%PROFIT%%'""", (acc.company,), as_dict=True):
-        if key and key in (a.account_name or "").upper():
-            return a.name
-    return None
+                 AND account_name LIKE '%%PROFIT%%'""", (acc.company,), as_dict=True)
+            if pat.search((a.account_name or "").upper())]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _first_credit(account):
@@ -298,9 +305,20 @@ def _default_start(account):
     return (str(d)[:7] if d else VENTURE_FROM) + "-01"
 
 
+def _first_closed(account):
+    d = frappe.db.sql("""SELECT MIN(date_from) FROM `tabInvestor Cycle` WHERE investor_account=%s""",
+                      (account,))[0][0]
+    return str(d)[:10] if d else None
+
+
 def _terms(acc, saved=None):
     saved = saved if saved is not None else (_terms_all().get(acc.name) or {})
-    start = saved.get("start") or _default_start(acc.name)
+    if saved and "deal" not in saved and "loss_mode" not in saved:
+        saved = {}  # written by the old investors screen in another shape: not his terms
+    # once a cycle is closed, its first day anchors the cycles — a back-dated capital
+    # entry must not shift the boundaries under a frozen cycle
+    start = saved.get("start") or _first_closed(acc.name) or _default_start(acc.name)
+    start = max(str(start)[:7], VENTURE_FROM) + "-01"
     return {
         "configured": bool(saved),
         "display_name": saved.get("display_name") or _display_name(acc.account_name),
@@ -349,6 +367,26 @@ def _cycles_of(terms, months_rows):
     return out
 
 
+def _booking(rec):
+    """Where a closed cycle stands in the ledger: the submitted entry that books it
+    (linked on the record, or posted later through the approval gate) and whether a
+    booking is still waiting for an approver."""
+    je = None
+    if rec.journal_entry and frappe.db.get_value("Journal Entry", rec.journal_entry, "docstatus") == 1:
+        je = rec.journal_entry
+    pending = False
+    for a in frappe.get_all(_actions.APA, filters={"reference_doctype": "Investor Cycle",
+                                                   "reference_name": rec.name,
+                                                   "dedupe_key": ("like", "invcyc:%")},
+                            fields=["status", "voucher_no"]):
+        if a.status in ("Proposed", "Approved"):
+            pending = True
+        elif a.status == "Posted" and a.voucher_no and not je and \
+                frappe.db.get_value("Journal Entry", a.voucher_no, "docstatus") == 1:
+            je = a.voucher_no
+    return {"je": je, "pending": pending and not je}
+
+
 def _calc(acc, venture=None, snaps=None, saved=None):
     """Everything about one investor, in USD unless named otherwise."""
     venture = venture if venture is not None else _venture()
@@ -358,6 +396,14 @@ def _calc(acc, venture=None, snaps=None, saved=None):
     moves = _moves(acc.name)
     capital = sum(flt(m.amt) for m in moves)
     now = _this_month()
+
+    closed = {str(c.date_from): c for c in frappe.get_all(
+        "Investor Cycle", filters={"investor_account": acc.name},
+        fields=["name", "date_from", "date_to", "status", "amount_usd", "gross_share_usd",
+                "carry_in_usd", "carry_out_usd", "journal_entry", "approved_on", "approved_by",
+                "amount_deal", "note", "venture_profit_usd", "snapshot"])}
+    booking = {rec.name: _booking(rec) for rec in closed.values()}
+    booked = {b["je"] for b in booking.values() if b["je"]}
 
     pa = t["profit_account"]
     pa_ccy = frappe.db.get_value("Account", pa, "account_currency") if pa else None
@@ -369,7 +415,7 @@ def _calc(acc, venture=None, snaps=None, saved=None):
                    FROM `tabGL Entry` WHERE account=%s AND is_cancelled=0
                    ORDER BY posting_date, creation""", (pa,), as_dict=True):
             # a credit on the profit account is a cycle being booked to him, not a drawing
-            if r.voucher_no and frappe.db.exists("Investor Cycle", {"journal_entry": r.voucher_no}):
+            if r.voucher_no in booked:
                 continue
             m = str(r.posting_date)[:7]
             draws.append({"date": str(r.posting_date)[:10], "voucher": r.voucher_no,
@@ -394,11 +440,19 @@ def _calc(acc, venture=None, snaps=None, saved=None):
             "investor": round(gross * (1 - op), 2), "flags": v["flags"], "ready": v["ready"],
         })
 
-    closed = {str(c.date_from): c for c in frappe.get_all(
-        "Investor Cycle", filters={"investor_account": acc.name},
-        fields=["name", "date_from", "date_to", "status", "amount_usd", "gross_share_usd",
-                "carry_in_usd", "carry_out_usd", "journal_entry", "approved_on", "approved_by",
-                "amount_deal", "note"])}
+    # a closed cycle shows the months exactly as they were frozen, so the statement's
+    # months always add up to the frozen amount even if the books moved since
+    frozen_profit = {}
+    for rec in closed.values():
+        try:
+            snap_rows = (json.loads(rec.snapshot or "{}") or {}).get("months") or []
+        except Exception:
+            snap_rows = []
+        for fr in snap_rows:
+            for k, r in enumerate(months):
+                if r["month"] == fr.get("month"):
+                    months[k] = {**r, **fr, "frozen": True}
+        frozen_profit[rec.name] = rec.venture_profit_usd
     cycles, carry = [], 0.0
     mrow = {r["month"]: r for r in months}
     for c in _cycles_of(t, months):
@@ -407,11 +461,14 @@ def _calc(acc, venture=None, snaps=None, saved=None):
         flags = sorted({f for r in rows for f in r["flags"]})
         rec = closed.get(c["from"])
         if rec:
-            cycles.append({**c, "status": "posted" if rec.status == "Posted" else "closed",
-                           "record": rec.name, "journal_entry": rec.journal_entry,
+            b = booking[rec.name]
+            cycles.append({**c, "status": "posted" if b["je"] else "closed",
+                           "record": rec.name, "journal_entry": b["je"],
+                           "pending_approval": b["pending"],
                            "approved_by": rec.approved_by, "approved_on": str(rec.approved_on or "")[:16],
                            "note": rec.note,
-                           "profit": round(sum(r["profit"] for r in rows)),
+                           "profit": round(flt(frozen_profit.get(rec.name))) if frozen_profit.get(rec.name) is not None
+                           else round(sum(r["profit"] for r in rows)),
                            "gross": round(flt(rec.gross_share_usd), 2),
                            "carry_in": round(flt(rec.carry_in_usd), 2),
                            "amount": round(flt(rec.amount_usd), 2),
@@ -594,7 +651,7 @@ def set_investor_terms(account=None, terms=None):
     deal = t.get("deal") or "mudaraba"
     if deal not in ("mudaraba", "loan"):
         frappe.throw("deal must be mudaraba or loan")
-    op = flt(t.get("operator_pct", 50))
+    op = 50.0 if t.get("operator_pct") in (None, "") else flt(t.get("operator_pct"))
     if not 0 <= op <= 100:
         frappe.throw("The operator's share must be between 0 and 100")
     n = int(t.get("cycle_months") or 3)
@@ -608,7 +665,8 @@ def set_investor_terms(account=None, terms=None):
             frappe.throw(f"{t[f]} is not in {acc.company}")
     cur = _terms(acc)
     if frappe.get_all("Investor Cycle", filters={"investor_account": account}, limit=1) and (
-            str(t.get("start") or cur["start"])[:7] != cur["start"][:7] or n != cur["cycle_months"]):
+            max(str(t.get("start") or cur["start"])[:7], VENTURE_FROM) != cur["start"][:7]
+            or n != cur["cycle_months"]):
         frappe.throw("He already has closed cycles: reopen them before moving his start or cycle length")
     rec = {
         "display_name": (t.get("display_name") or "").strip() or None,
@@ -690,6 +748,11 @@ def close_cycle(account=None, date_from=None, note=None):
     if not can_manage_users():
         frappe.throw("Restricted to the Super Admin", frappe.PermissionError)
     acc = _get_acc(account)
+    # one close at a time per investor (two tabs, two admins), on figures read now
+    frappe.db.sql("SELECT name FROM `tabAccount` WHERE name=%s FOR UPDATE", (acc.name,))
+    if frappe.db.exists("Investor Cycle", {"investor_account": acc.name, "date_from": str(getdate(date_from))}):
+        frappe.throw("This cycle is already closed")
+    bust()
     inv = _calc(acc)
     c = _find_cycle(inv, date_from)
     if c["status"] in ("closed", "posted"):
@@ -732,8 +795,11 @@ def reopen_cycle(name=None):
                                                       "date_from": (">", doc.date_from)}, limit=1)
     if later:
         frappe.throw("Reopen the later cycles first: they carry this one's result")
-    if doc.journal_entry and frappe.db.get_value("Journal Entry", doc.journal_entry, "docstatus") == 1:
-        frappe.throw(f"Cancel {doc.journal_entry} first — the allocation is already in the ledger")
+    b = _booking(doc)
+    if b["je"]:
+        frappe.throw(f"Cancel {b['je']} first — the allocation is already in the ledger")
+    if b["pending"]:
+        frappe.throw("Its booking is waiting for approval — reject it first, then reopen")
     _actions.record("Reopen Investor Cycle", doc.company, reference_doctype="Investor Cycle",
                     reference_name=doc.name, notes=f"{doc.investor_account} · {doc.date_from}")
     frappe.delete_doc("Investor Cycle", doc.name, ignore_permissions=True)
@@ -757,8 +823,14 @@ def post_cycle(name=None):
         frappe.throw("Restricted to the Super Admin", frappe.PermissionError)
     from accounting_portal.api.accountant import JE_ACTION
     doc = frappe.get_doc("Investor Cycle", name)
-    if doc.journal_entry:
-        frappe.throw(f"Already booked as {doc.journal_entry}")
+    b = _booking(doc)
+    if b["je"]:
+        frappe.throw(f"Already booked as {b['je']}")
+    if b["pending"]:
+        frappe.throw("Its booking is already waiting for approval")
+    # a cancelled entry is history: a new booking gets a new key, or the gateway
+    # would hand back the cancelled one without posting
+    prior = doc.journal_entry or ""
     if flt(doc.amount_usd) <= 0:
         frappe.throw("Nothing to book: this cycle gives him no profit")
     acc = _get_acc(doc.investor_account)
@@ -769,10 +841,13 @@ def post_cycle(name=None):
     ccy = _same_ccy_or_throw(da, pa)
     amount = round(flt(doc.amount_usd) * _rate(ccy, str(doc.date_to)[:7]), 2)
     remark = f"Investor profit {doc.date_from} → {doc.date_to} · {t['display_name']}"
+    da_line = {"account": da, "debit": amount, "credit": 0}
+    if frappe.db.get_value("Account", da, "report_type") == "Profit and Loss":
+        da_line["cost_center"] = frappe.get_cached_value("Company", acc.company, "cost_center")
     res = _actions.execute(
-        JE_ACTION, acc.company, "invcyc:" + _actions.digest(doc.name),
+        JE_ACTION, acc.company, "invcyc:" + _actions.digest(f"{doc.name}:{prior}"),
         payload={"posting_date": str(doc.date_to), "remark": remark, "lines": [
-            {"account": da, "debit": amount, "credit": 0},
+            da_line,
             {"account": pa, "debit": 0, "credit": amount}]},
         amount=amount, reference_doctype="Investor Cycle", reference_name=doc.name, notes=remark)
     if res.get("status") == "Posted" and res.get("voucher_no"):

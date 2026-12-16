@@ -31,6 +31,7 @@ export function useInv() {
     courier_missing: () => L("Cathedis bill not booked", "فاتورة Cathedis مش متسجلة", "facture Cathedis manquante"),
     ads_low: () => L("ads look incomplete", "الإعلانات ناقصة", "pub incomplète"),
     cogs_high: () => L("cost of goods above 80%", "تكلفة البضاعة فوق 80%", "coût > 80 %"),
+    rate_missing: () => L("exchange rate missing", "سعر الصرف مش متسجل", "taux de change manquant"),
   };
   const flagText = (f) => (FLAG[f] ? FLAG[f]() : f);
   const STATUS = {

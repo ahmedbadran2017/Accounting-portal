@@ -1,12 +1,12 @@
 <template>
-  <div class="fixed inset-0 z-[110] flex items-start justify-center p-4 sm:p-8 overflow-y-auto" style="background:rgba(28,25,23,.45)" @click.self="$emit('close')">
+  <div class="fixed inset-0 z-[110] flex items-start justify-center p-4 sm:p-8 overflow-y-auto" style="background:rgba(28,25,23,.45)" @click.self="dismiss">
     <div class="bg-white rounded-[18px] shadow-modal w-full max-w-2xl my-6 overflow-hidden">
       <div class="flex items-center gap-2.5 px-5 py-4 border-b border-line">
         <div class="flex-1 min-w-0">
           <div class="text-lead font-bold">{{ L("Close a cycle", "إقفال دورة", "Clôturer un cycle") }} · {{ inv.name }}</div>
           <div class="text-micro text-ink-3">{{ period(cycle.from, cycle.to) }}</div>
         </div>
-        <button type="button" class="text-ink-3 hover:text-ink" :aria-label="L('Close', 'إغلاق', 'Fermer')" @click="$emit('close')"><Icon name="close" :size="18" /></button>
+        <button type="button" class="text-ink-3 hover:text-ink" :aria-label="L('Close', 'إغلاق', 'Fermer')" @click="dismiss"><Icon name="close" :size="18" /></button>
       </div>
 
       <ol class="grid grid-cols-4 gap-1.5 px-5 pt-4">
@@ -48,9 +48,9 @@
             </div>
             <div class="flex justify-between px-4 py-2 border-b border-line-hair bg-app-warm2"><span>{{ L("His slice of the profit", "ربح حصته", "Bénéfice de sa part") }}</span><span class="tnum font-bold" dir="ltr">{{ signed(cycle.gross) }}</span></div>
             <div v-if="cycle.carry_in" class="flex justify-between px-4 py-2 border-b border-line-hair"><span>{{ L("+ loss carried from the last cycle", "+ خسارة مرحّلة من الدورة اللي فاتت", "+ perte reportée") }}</span><span class="tnum text-tone-bad" dir="ltr">{{ signed(cycle.carry_in) }}</span></div>
-            <div class="flex justify-between px-4 py-2 border-b border-line-hair"><span>{{ L("× his half", "× نصه", "× sa moitié") }}</span><span class="tnum" dir="ltr">{{ fmt(100 - inv.terms.operator_pct) }}%</span></div>
+            <div class="flex justify-between px-4 py-2 border-b border-line-hair"><span>{{ L("× his part", "× نصيبه", "× sa part") }}</span><span class="tnum" dir="ltr">{{ fmt(100 - inv.terms.operator_pct) }}%</span></div>
             <div class="flex justify-between px-4 py-2.5 bg-ink text-white"><span class="font-bold">{{ L("= his amount for the cycle", "= نصيبه من الدورة", "= sa part du cycle") }}</span><span class="tnum font-extrabold" dir="ltr">{{ signed(cycle.amount, 2) }}</span></div>
-            <div v-if="inv.currency !== 'USD'" class="flex justify-between px-4 py-2 text-small text-ink-3"><span>{{ L("in his currency", "بعملته", "dans sa devise") }}</span><span class="tnum" dir="ltr">{{ signed(cycle.amount * inv.rate_now, 2) }} {{ inv.currency }}</span></div>
+            <div v-if="inv.currency !== 'USD'" class="flex justify-between px-4 py-2 text-small text-ink-3"><span>{{ L("in his currency, at today's rate", "بعملته، على سعر النهارده", "dans sa devise, au taux du jour") }}</span><span class="tnum" dir="ltr">{{ signed(cycle.amount * inv.rate_now, 2) }} {{ inv.currency }}</span></div>
           </div>
           <div v-if="cycle.carry_out" class="text-small text-tone-warn">{{ L("The cycle lost money: nothing is due, and", "الدورة خسرت: مفيش مستحق، و", "Cycle en perte : rien n'est dû, et") }} <span class="tnum" dir="ltr">{{ signed(cycle.carry_out) }}</span> {{ L("is carried into his next cycle.", "بتترحّل على دورته الجاية.", "est reporté au cycle suivant.") }}</div>
           <div v-else-if="cycle.amount < 0" class="text-small text-tone-warn">{{ L("The cycle lost money and his terms put the loss on his capital.", "الدورة خسرت وشروطه بتحمّل الخسارة على رأس ماله.", "Perte imputée à son capital.") }}</div>
@@ -127,6 +127,9 @@ const doneText = ref("");
 
 const rows = computed(() => props.inv.months.filter((m) => props.cycle.months.includes(m.month)));
 const issues = computed(() => props.cycle.flags.filter((f) => f !== "open").map(flagText));
+
+// once the cycle is closed, leaving by ✕ must still refresh the page behind
+function dismiss() { if (step.value === 3) emit("done", doneText.value); else emit("close"); }
 
 function next() { step.value += 1; maxStep.value = Math.max(maxStep.value, step.value); }
 

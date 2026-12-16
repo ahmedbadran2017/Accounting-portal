@@ -92,8 +92,8 @@
           {{ L("cost", "التكلفة", "coût") }} {{ acc('cogs') }} ·
           Cathedis {{ acc('courier') }} ·
           {{ L("ads", "الإعلانات", "pub") }} {{ acc('ads') }} + Maslak {{ acc('ads_src') }}.
-          {{ L("Payroll, rent and software are the operator's, paid from his half. The 600.998 VAT return is not a sale. 2025 is not shown: its books were never corrected.",
-               "المرتبات والإيجار والبرامج على التشغيل، من نصه. مرتجع TVA (600.998) مش مبيعات. 2025 مش ظاهرة لأن دفاترها ما اتصححتش.",
+          {{ L("Payroll, rent and software are the operator's, paid from his share. The 600.998 VAT return is not a sale. 2025 is not shown: its books were never corrected.",
+               "المرتبات والإيجار والبرامج على التشغيل، من نصيبه. مرتجع TVA (600.998) مش مبيعات. 2025 مش ظاهرة لأن دفاترها ما اتصححتش.",
                "Salaires, loyer et logiciels sont à l'opérateur. Le remboursement de TVA 600.998 n'est pas une vente. 2025 n'est pas affiché.") }}
         </div>
       </div>

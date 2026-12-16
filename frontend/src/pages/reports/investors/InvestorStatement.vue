@@ -1,5 +1,6 @@
 <template>
-  <div class="fixed inset-0 z-[110] flex items-start justify-center p-4 sm:p-8 overflow-y-auto" style="background:rgba(28,25,23,.45)" @click.self="$emit('close')">
+  <Teleport to="body">
+  <div class="inv-overlay fixed inset-0 z-[110] flex items-start justify-center p-4 sm:p-8 overflow-y-auto" style="background:rgba(28,25,23,.45)" @click.self="$emit('close')">
     <div class="w-full max-w-[820px] my-4">
       <div class="no-print flex items-center gap-2 bg-white rounded-t-[16px] px-4 py-2.5 border-b border-line flex-wrap">
         <div class="text-lead font-bold">{{ L("Investor statement", "كشف حساب المستثمر", "Relevé investisseur") }}</div>
@@ -71,7 +72,7 @@
               <th class="text-end">{{ T("Your capital", "فلوسك", "Votre capital") }}</th>
               <th class="text-end">{{ T("Stock", "المخزون", "Stock") }}</th>
               <th class="text-end">{{ T("Slice", "الحصة", "Part") }}</th>
-              <th class="text-end">{{ T("Your half", "نصك", "Votre moitié") }}</th>
+              <th class="text-end">{{ T("Your part", "نصيبك", "Votre part") }}</th>
             </tr></thead>
             <tbody>
               <tr v-for="m in months" :key="m.month">
@@ -109,13 +110,14 @@
         </section>
 
         <footer class="mt-6 pt-3 border-t border-line-2 text-micro text-ink-2 leading-relaxed">
-          {{ T("Venture profit = net sales + shipping − cost of goods − courier − advertising. The operator's running costs are not charged to the goods. Each month your slice is your capital, weighted by the days it was in, ÷ the counted stock; you receive your half of that slice's profit. Figures from the company's books on the day of issue, in US dollars at that month's rate.",
-               "ربح المشروع = صافي المبيعات + الشحن − تكلفة البضاعة − التوصيل − الإعلانات. مصاريف التشغيل على الشركة مش على البضاعة. كل شهر حصتك = فلوسك حسب الأيام اللي كانت شغالة فيها ÷ المخزون المجرود، وليك نص ربح الحصة. الأرقام من دفاتر الشركة يوم إصدار الكشف، بالدولار على سعر كل شهر.",
-               "Bénéfice = ventes nettes + livraison − coût des marchandises − livraison transporteur − publicité. Les frais de l'opérateur ne sont pas imputés. Votre part mensuelle = capital pondéré par jours ÷ stock compté ; vous recevez la moitié de son bénéfice. Chiffres des livres au jour d'émission, en dollars au taux du mois.") }}
+          {{ T("Venture profit = net sales + shipping − cost of goods − courier − advertising. The operator's running costs are not charged to the goods. Each month your slice is your capital, weighted by the days it was in, ÷ the counted stock; you receive your agreed part of that slice's profit. Figures from the company's books on the day of issue, in US dollars at that month's rate.",
+               "ربح المشروع = صافي المبيعات + الشحن − تكلفة البضاعة − التوصيل − الإعلانات. مصاريف التشغيل على الشركة مش على البضاعة. كل شهر حصتك = فلوسك حسب الأيام اللي كانت شغالة فيها ÷ المخزون المجرود، وليك نسبتك المتفق عليها من ربح الحصة. الأرقام من دفاتر الشركة يوم إصدار الكشف، بالدولار على سعر كل شهر.",
+               "Bénéfice = ventes nettes + livraison − coût des marchandises − livraison transporteur − publicité. Les frais de l'opérateur ne sont pas imputés. Votre part mensuelle = capital pondéré par jours ÷ stock compté ; vous recevez votre part convenue de son bénéfice. Chiffres des livres au jour d'émission, en dollars au taux du mois.") }}
         </footer>
       </div>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <script setup>
@@ -145,7 +147,7 @@ const ST = {
   closed: () => T("closed", "مقفولة", "clôturé"),
   posted: () => T("closed", "مقفولة", "clôturé"),
 };
-const today = new Date().toISOString().slice(0, 10);
+const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 const cycles = computed(() => props.inv.cycles.filter((c) => c.status !== "open"));
 const months = computed(() => props.inv.months.filter((m) => cycles.value.some((c) => c.months.includes(m.month))));
@@ -173,11 +175,15 @@ function print() { window.print(); }
 .inv-print table.st { border-collapse: separate; border-spacing: 0; }
 .inv-print table.st th { font-size: 11px; font-weight: 600; color: #57534e; border-bottom: 1.5px solid #1c1917; padding: 5px 6px; }
 .inv-print table.st td { border-bottom: 1px solid #e7e5e4; padding: 5px 6px; }
+/* The overlay sits directly on <body> (Teleport), so print can drop the app and let
+   the statement flow across as many A4 pages as it needs instead of clipping at one. */
 @media print {
   @page { size: A4; margin: 12mm; }
-  body * { visibility: hidden !important; }
-  .inv-print, .inv-print * { visibility: visible !important; }
-  .inv-print { position: absolute !important; left: 0; top: 0; width: 100%; padding: 0 !important; border-radius: 0 !important; }
+  body > *:not(.inv-overlay) { display: none !important; }
+  .inv-overlay { position: static !important; overflow: visible !important; background: none !important; padding: 0 !important; display: block !important; }
+  .inv-overlay > div { max-width: none !important; margin: 0 !important; }
+  .inv-print { padding: 0 !important; border-radius: 0 !important; }
+  .inv-print tr { break-inside: avoid; }
   .no-print { display: none !important; }
 }
 </style>

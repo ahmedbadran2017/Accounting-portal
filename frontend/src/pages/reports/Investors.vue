@@ -120,9 +120,9 @@
       </div>
 
       <div class="text-micro text-ink-3 leading-relaxed">
-        {{ L("How it is worked out: venture profit = net sales + shipping − cost of goods − Cathedis − advertising, from January 2026. Each month an investor's slice is his capital (weighted by the days it was in) ÷ the counted stock; he takes half of his slice's profit. 2025 is settled outside this screen: its books were never corrected.",
-             "الحسبة: ربح المشروع = صافي المبيعات + الشحن − تكلفة البضاعة − Cathedis − الإعلانات، من يناير 2026. كل شهر حصة المستثمر = فلوسه (حسب الأيام اللي كانت شغالة فيها) ÷ المخزون المجرود، وليه نص ربح حصته. 2025 بيتسوّى برا الصفحة دي لأن دفاترها ما اتصححتش.",
-             "Calcul : bénéfice = ventes nettes + livraison − coût des marchandises − Cathedis − publicité, depuis janvier 2026. Part mensuelle = capital (pondéré par jours) ÷ stock compté ; l'investisseur reçoit la moitié. 2025 est réglé hors de cet écran.") }}
+        {{ L("How it is worked out: venture profit = net sales + shipping − cost of goods − Cathedis − advertising, from January 2026. Each month an investor's slice is his capital (weighted by the days it was in) ÷ the counted stock; he takes his agreed part (half under the standard deal) of his slice's profit. 2025 is settled outside this screen: its books were never corrected.",
+             "الحسبة: ربح المشروع = صافي المبيعات + الشحن − تكلفة البضاعة − Cathedis − الإعلانات، من يناير 2026. كل شهر حصة المستثمر = فلوسه (حسب الأيام اللي كانت شغالة فيها) ÷ المخزون المجرود، وليه نسبته المتفق عليها (النص في الاتفاق العادي) من ربح حصته. 2025 بيتسوّى برا الصفحة دي لأن دفاترها ما اتصححتش.",
+             "Calcul : bénéfice = ventes nettes + livraison − coût des marchandises − Cathedis − publicité, depuis janvier 2026. Part mensuelle = capital (pondéré par jours) ÷ stock compté ; l'investisseur reçoit sa part convenue (la moitié dans l'accord standard). 2025 est réglé hors de cet écran.") }}
       </div>
     </template>
   </div>
