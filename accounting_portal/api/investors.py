@@ -89,6 +89,11 @@ def _month_end(m):
     return f"{m}-{calendar.monthrange(y, mm)[1]:02d}"
 
 
+def _next_month(m):
+    y, mo = int(m[:4]), int(m[5:7])
+    return f"{y + (mo == 12)}-{1 if mo == 12 else mo + 1:02d}"
+
+
 def _this_month():
     return nowdate()[:7]
 
@@ -319,6 +324,10 @@ def _terms(acc, saved=None):
     # entry must not shift the boundaries under a frozen cycle
     start = saved.get("start") or _first_closed(acc.name) or _default_start(acc.name)
     start = max(str(start)[:7], VENTURE_FROM) + "-01"
+    # the last month the agreement runs (inclusive); none = open-ended
+    end = str(saved.get("end"))[:7] + "-01" if saved.get("end") else None
+    if end and end < start:
+        end = None
     return {
         "configured": bool(saved),
         "display_name": saved.get("display_name") or _display_name(acc.account_name),
@@ -326,6 +335,7 @@ def _terms(acc, saved=None):
         "operator_pct": flt(saved.get("operator_pct")) if saved.get("operator_pct") not in (None, "") else 50.0,
         "cycle_months": int(saved.get("cycle_months") or 3),
         "start": start[:7] + "-01",
+        "end": end,
         "loss_mode": saved.get("loss_mode") or "carry",
         "profit_account": saved.get("profit_account") or _profit_account(acc),
         "distribution_account": saved.get("distribution_account") or None,
@@ -362,8 +372,10 @@ def _cycles_of(terms, months_rows):
     out = []
     for i in range(0, len(ms), n):
         chunk = ms[i:i + n]
+        # the agreement's last month closes its final cycle even if it is shorter
+        last = bool(terms.get("end")) and chunk[-1] == terms["end"][:7]
         out.append({"from": chunk[0] + "-01", "to": _month_end(chunk[-1]), "months": chunk,
-                    "complete": len(chunk) == n})
+                    "complete": len(chunk) == n or last})
     return out
 
 
@@ -426,7 +438,7 @@ def _calc(acc, venture=None, snaps=None, saved=None):
     loan = t["deal"] == "loan"
     months = []
     for v in venture:
-        if v["month"] < t["start"][:7]:
+        if v["month"] < t["start"][:7] or (t["end"] and v["month"] > t["end"][:7]):
             continue
         snap = _stock_for(v["month"], snaps)
         stock = flt(snap["stock_usd"]) if snap else 0.0
@@ -522,6 +534,9 @@ def _calc(acc, venture=None, snaps=None, saved=None):
         "balance_closed": round(earned_closed - drawn_usd, 2),
         "balance_if_closed": round(earned_closed + earned_ready - drawn_usd, 2),
         "rate_now": _rate(ccy, last_m),
+        # past the agreement's last month, whatever capital is still in is owed back to him
+        "ended": bool(t["end"]) and now > t["end"][:7],
+        "ends_soon": bool(t["end"]) and now <= t["end"][:7] <= _next_month(now),
     }
 
 
@@ -567,6 +582,11 @@ def investor_list():
             alerts.append({"kind": "courier_missing", "month": v["month"]})
         if "ads_low" in v["flags"]:
             alerts.append({"kind": "ads_low", "month": v["month"], "ads": v["ads"]})
+    ending = [{"name": i["name"], "account": i["account"], "end": i["terms"]["end"],
+               "capital": i["capital"], "currency": i["currency"], "ended": i["ended"]}
+              for i in invs if (i["ended"] and abs(i["capital"]) > 0.01) or i["ends_soon"]]
+    if ending:
+        alerts.append({"kind": "agreement_end", "items": ending})
     unset = [i["name"] for i in invs if not i["terms"]["configured"]]
     if unset:
         alerts.append({"kind": "terms_unset", "names": unset})
@@ -589,7 +609,7 @@ def investor_list():
     for i in invs:
         r = {k: i[k] for k in keep}
         r.update({"terms_set": i["terms"]["configured"], "cycle_months": i["terms"]["cycle_months"],
-                  "start": i["terms"]["start"],
+                  "start": i["terms"]["start"], "end": i["terms"]["end"], "ended": i["ended"],
                   "deal": i["terms"]["deal"],
                   "last_cycle": next((c for c in reversed(i["cycles"]) if c["status"] != "open"), None),
                   "draw_count": len(i["draws"]),
@@ -663,7 +683,17 @@ def set_investor_terms(account=None, terms=None):
     for f in ("profit_account", "distribution_account"):
         if t.get(f) and frappe.db.get_value("Account", t[f], "company") != acc.company:
             frappe.throw(f"{t[f]} is not in {acc.company}")
+    start_m = max(str(t.get("start"))[:7], VENTURE_FROM) if t.get("start") else None
+    end_m = str(t.get("end"))[:7] if t.get("end") else None
+    if end_m and not re.match(r"^\d{4}-\d{2}$", end_m):
+        frappe.throw("The end must be a month (YYYY-MM)")
     cur = _terms(acc)
+    if end_m and end_m < (start_m or cur["start"][:7]):
+        frappe.throw("The agreement cannot end before it starts")
+    last_closed = frappe.db.sql("""SELECT MAX(date_to) FROM `tabInvestor Cycle` WHERE investor_account=%s""",
+                                (account,))[0][0]
+    if end_m and last_closed and end_m < str(last_closed)[:7]:
+        frappe.throw(f"A cycle up to {last_closed} is already closed: reopen it before ending the agreement earlier")
     if frappe.get_all("Investor Cycle", filters={"investor_account": account}, limit=1) and (
             max(str(t.get("start") or cur["start"])[:7], VENTURE_FROM) != cur["start"][:7]
             or n != cur["cycle_months"]):
@@ -671,7 +701,8 @@ def set_investor_terms(account=None, terms=None):
     rec = {
         "display_name": (t.get("display_name") or "").strip() or None,
         "deal": deal, "operator_pct": op, "cycle_months": n,
-        "start": (max(str(t.get("start"))[:7], VENTURE_FROM) + "-01") if t.get("start") else None,
+        "start": (start_m + "-01") if start_m else None,
+        "end": (end_m + "-01") if end_m else None,
         "loss_mode": loss,
         "profit_account": t.get("profit_account") or None,
         "distribution_account": t.get("distribution_account") or None,

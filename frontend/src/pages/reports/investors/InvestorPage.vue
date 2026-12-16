@@ -18,6 +18,7 @@
               · {{ d.company }} · {{ d.account.split(' - ')[0] }}
               <template v-if="d.profit_account"> · {{ L("profit on", "الأرباح على", "bénéfices sur") }} {{ d.profit_account.split(' - ')[0] }}</template>
               · {{ L("counted from", "الحساب من", "compté depuis") }} {{ monthName(d.terms.start.slice(0, 7)) }}
+              <template v-if="d.terms.end"> · {{ L("ends", "ينتهي", "se termine") }} {{ monthName(d.terms.end.slice(0, 7)) }}</template>
             </div>
           </div>
           <div class="flex-1"></div>
@@ -63,6 +64,14 @@
         </div>
       </div>
 
+      <div v-if="d.ended && Math.abs(d.capital) > 0.01" class="rounded-card px-4 py-2.5 border border-tone-warnline bg-tone-warnbg text-small text-ink-2">
+        <strong class="text-tone-warn">{{ L("Agreement ended", "الاتفاق انتهى", "Accord terminé") }}</strong> {{ L("in", "في", "en") }} {{ monthName(d.terms.end.slice(0, 7)) }} —
+        {{ L("his capital still in is due back to him:", "رأس ماله اللي لسه موجود لازم يترد له:", "son capital restant lui est dû :") }} <span class="tnum font-bold" dir="ltr">{{ fmt(d.capital) }} {{ d.currency }}</span>.
+        {{ L("No profit is counted after that month.", "مفيش ربح بيتحسب له بعد الشهر دا.", "Aucun bénéfice compté après.") }}
+      </div>
+      <div v-else-if="d.ends_soon" class="rounded-card px-4 py-2.5 border border-line bg-app-warm2 text-small text-ink-2">
+        {{ L("His agreement ends in", "اتفاقه بينتهي في", "Son accord se termine en") }} <strong>{{ monthName(d.terms.end.slice(0, 7)) }}</strong> — {{ L("plan to return", "جهّز رد", "prévoir de rendre") }} <span class="tnum font-bold" dir="ltr">{{ fmt(d.capital) }} {{ d.currency }}</span>.
+      </div>
       <div v-if="d.suspect && d.suspect.length" class="rounded-card px-4 py-2.5 border border-tone-warnline bg-tone-warnbg text-small text-ink-2">
         <span class="font-bold text-tone-warn">{{ L("Check:", "راجع:", "À vérifier :") }}</span>{{ " " }}
         <span v-for="s in d.suspect" :key="s.b">{{ s.a }} ({{ dateStr(s.date_a) }}) {{ L("and", "و", "et") }} {{ s.b }} ({{ dateStr(s.date_b) }}) {{ L("move the same", "بنفس المبلغ", "même montant") }} <span class="tnum" dir="ltr">{{ signed(s.amount) }} {{ s.currency }}</span>, {{ L("one has no description — a duplicate would leave his capital understated.", "واحدة من غير بيان — لو مكررة يبقى رأس ماله أقل من الحقيقة.", "l'un sans libellé — un doublon sous-estimerait son capital.") }}</span>

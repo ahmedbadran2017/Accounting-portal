@@ -27,7 +27,7 @@
           </div>
         </fieldset>
 
-        <div class="grid grid-cols-3 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <label class="block"><span class="text-micro font-semibold text-ink-3">{{ L("Operator's share %", "نسبة التشغيل %", "Part de l'opérateur %") }}</span>
             <input v-model.number="f.operator_pct" type="number" min="0" max="100" :disabled="ro || f.deal === 'loan'" class="fld fld-md w-full mt-1 tnum" dir="ltr" />
           </label>
@@ -38,6 +38,10 @@
           </label>
           <label class="block"><span class="text-micro font-semibold text-ink-3">{{ L("Counted from", "الحساب من", "Compté depuis") }}</span>
             <input v-model="f.start" type="month" min="2026-01" :disabled="ro" class="fld fld-md w-full mt-1" dir="ltr" />
+          </label>
+          <label class="block"><span class="text-micro font-semibold text-ink-3">{{ L("Ends in (last month)", "ينتهي في (آخر شهر)", "Se termine en (dernier mois)") }}</span>
+            <input v-model="f.end" type="month" :min="f.start || '2026-01'" :disabled="ro" class="fld fld-md w-full mt-1" dir="ltr" />
+            <span class="block text-micro text-ink-3 mt-0.5">{{ f.end ? L("his capital is due back after it", "رأس ماله بيرجعله بعده", "capital à rendre ensuite") : L("empty = no end date", "فاضي = من غير نهاية", "vide = sans fin") }}</span>
           </label>
         </div>
 
@@ -100,7 +104,7 @@ const ro = computed(() => !props.inv.can_manage);
 const t = props.inv.terms;
 const f = reactive({
   display_name: t.display_name, deal: t.deal, operator_pct: t.operator_pct, cycle_months: t.cycle_months,
-  start: (t.start || "").slice(0, 7), loss_mode: t.loss_mode, profit_account: t.profit_account || "",
+  start: (t.start || "").slice(0, 7), end: (t.end || "").slice(0, 7), loss_mode: t.loss_mode, profit_account: t.profit_account || "",
   distribution_account: t.distribution_account || "", note: t.note || "",
 });
 const DEALS = [
@@ -128,7 +132,7 @@ onMounted(async () => {
 async function save() {
   busy.value = true; error.value = "";
   try {
-    await api.call(`${A}.set_investor_terms`, { account: props.inv.account, terms: JSON.stringify({ ...f, start: f.start ? `${f.start}-01` : null }) });
+    await api.call(`${A}.set_investor_terms`, { account: props.inv.account, terms: JSON.stringify({ ...f, start: f.start ? `${f.start}-01` : null, end: f.end || null }) });
     emit("saved", L("Terms saved.", "الشروط اتحفظت.", "Conditions enregistrées."));
   } catch (e) { error.value = e?.message || String(e); }
   finally { busy.value = false; }

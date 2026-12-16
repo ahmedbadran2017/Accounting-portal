@@ -29,6 +29,7 @@
           <div><span class="text-ink-3">{{ T("Investor", "المستثمر", "Investisseur") }}: </span><strong>{{ inv.name }}</strong></div>
           <div><span class="text-ink-3">{{ T("Deal", "الاتفاق", "Accord") }}: </span>{{ inv.terms.deal === 'loan' ? T("loan", "قرض", "prêt") : T("Mudaraba", "مضاربة", "moudaraba") + " · " + (100 - inv.terms.operator_pct) + "% " + T("of his share's profit", "من ربح حصته", "du bénéfice de sa part") }}</div>
           <div><span class="text-ink-3">{{ T("Period", "الفترة", "Période") }}: </span>{{ months.length ? pS(months[0].month, months[months.length - 1].month) : "—" }}</div>
+          <div v-if="inv.terms.end"><span class="text-ink-3">{{ T("Agreement", "مدة الاتفاق", "Accord") }}: </span>{{ pS(inv.terms.start.slice(0, 7), inv.terms.end.slice(0, 7)) }}</div>
           <div><span class="text-ink-3">{{ T("Currency", "العملة", "Devise") }}: </span>{{ T("US dollars", "دولار أمريكي", "dollars US") }}<template v-if="inv.currency !== 'USD'"> · {{ T("capital in", "رأس المال بـ", "capital en") }} {{ inv.currency }}</template></div>
         </section>
 

@@ -65,6 +65,7 @@
             <template v-else-if="a.kind === 'ads_low'">{{ L("Advertising for", "إعلانات", "Publicité de") }} {{ monthName(a.month) }}: <span class="tnum" dir="ltr">{{ fmt(a.ads) }} USD</span> {{ L("only — bills look missing.", "بس — شكلها ناقصة فواتير.", "seulement — factures manquantes ?") }}</template>
             <template v-else-if="a.kind === 'terms_unset'">{{ L("No terms recorded for", "مفيش شروط متسجلة لـ", "Pas de conditions pour") }} {{ a.names.join(L(", ", "، ", ", ")) }} — {{ L("the defaults are used (Mudaraba 50%, quarterly).", "شغالين على الافتراضي (مضاربة 50%، كل 3 شهور).", "valeurs par défaut (moudaraba 50 %, trimestriel).") }}</template>
             <template v-else-if="a.kind === 'suspect_move'">{{ a.name }}: {{ L("two capital movements of", "حركتين رأس مال بنفس المبلغ", "deux mouvements de") }} <span class="tnum" dir="ltr">{{ signed(a.amount) }} {{ a.currency }}</span> {{ L("days apart, one with no description", "ورا بعض، واحدة من غير بيان", "à quelques jours, l'un sans libellé") }} ({{ a.a }} · {{ a.b }}) — {{ L("check it is not a duplicate.", "اتأكد إنها مش مكررة.", "vérifier le doublon.") }}</template>
+            <template v-else-if="a.kind === 'agreement_end'"><template v-for="(x, k) in a.items" :key="x.account">{{ k ? L("; ", "؛ ", " ; ") : "" }}{{ x.name }}: {{ x.ended ? L("agreement ended in", "الاتفاق انتهى في", "accord terminé en") : L("agreement ends in", "الاتفاق بينتهي في", "accord se termine en") }} {{ monthName(x.end.slice(0, 7)) }} — {{ L("capital to return", "رأس مال يترد", "capital à rendre") }} <span class="tnum" dir="ltr">{{ fmt(x.capital) }} {{ x.currency }}</span></template></template>
             <template v-else-if="a.kind === 'stock_old'">{{ L("The last stock count is from", "آخر جرد للمخزون من", "Dernier inventaire :") }} {{ dateStr(a.date) }} — {{ L("shares are struck on it until a new one is recorded.", "النسب بتتحسب عليه لحد ما يتسجل جرد جديد.", "les parts en dépendent jusqu'au prochain.") }}</template>
           </span></li>
         </ul>
@@ -93,7 +94,8 @@
                   <div class="font-bold">{{ i.name }}</div>
                   <div class="text-micro text-ink-3">{{ i.company }}<template v-if="i.capital_out"> · {{ L("returned", "رجع له", "rendu") }} <span class="tnum" dir="ltr">{{ fmt(i.capital_out) }}</span> {{ L("of", "من", "sur") }} <span class="tnum" dir="ltr">{{ fmt(i.capital_in) }}</span></template></div>
                 </td>
-                <td class="px-3 py-2.5 text-ink-2">{{ monthName((i.start || i.first_date || '').slice(0, 7)) }}</td>
+                <td class="px-3 py-2.5 text-ink-2">{{ monthName((i.start || i.first_date || '').slice(0, 7)) }}
+                  <div v-if="i.end" class="text-micro" :class="i.ended ? 'text-tone-warn font-semibold' : 'text-ink-3'">{{ i.ended ? L("ended", "انتهى", "terminé") : L("until", "لحد", "jusqu'à") }} {{ monthName(i.end.slice(0, 7)) }}</div></td>
                 <td class="px-3 py-2.5 text-end">
                   <div class="font-bold tnum" dir="ltr">{{ fmt(i.capital) }} <span class="text-micro text-ink-3">{{ i.currency }}</span></div>
                   <div v-if="i.currency !== 'USD'" class="text-micro text-ink-3 tnum" dir="ltr">≈ {{ fmt(i.capital_usd) }} USD</div>
