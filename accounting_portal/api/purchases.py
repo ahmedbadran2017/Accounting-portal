@@ -269,6 +269,16 @@ _PURCH = {
 PURCH_BUCKETS = ("tobuy", "received", "billed", "topay", "paid")
 
 
+def _vendor_name(t):
+    """SQL for a document's vendor name as the vendor record has it today.
+
+    A submitted order keeps the name it was typed with, so a vendor renamed (or
+    merged) later went on showing its old name in these lists. `t` is the table
+    or alias the document is read from."""
+    return (f"COALESCE((SELECT NULLIF(vn.supplier_name,'') FROM `tabSupplier` vn WHERE vn.name={t}.supplier), "
+            f"NULLIF({t}.supplier_name,''), {t}.supplier)")
+
+
 def _purch_where(bucket, params, search=False, from_date=None, to_date=None):
     dt, cond, date_f, _due, _val, has_ret = _PURCH[bucket]
     conds = ["company=%(c)s", "docstatus=1", f"({cond})", f"{date_f} >= %(fy)s"]
@@ -279,7 +289,8 @@ def _purch_where(bucket, params, search=False, from_date=None, to_date=None):
     if to_date:
         conds.append(f"{date_f} <= %(td)s"); params["td"] = to_date
     if search:
-        conds.append("(name LIKE %(s)s OR supplier LIKE %(s)s OR IFNULL(supplier_name,'') LIKE %(s)s)")
+        conds.append("(name LIKE %(s)s OR supplier LIKE %(s)s OR IFNULL(supplier_name,'') LIKE %(s)s "
+                     "OR supplier IN (SELECT vn.name FROM `tabSupplier` vn WHERE vn.supplier_name LIKE %(s)s))")
     return dt, date_f, _due, _val, " AND ".join(conds)
 
 
@@ -324,7 +335,7 @@ def list_purchase_bucket(company=None, bucket="topay", search=None, from_date=No
             "billed": "outstanding_amount", "topay": "outstanding_amount", "paid": "0"}[bucket]
     order_by = "due ASC" if bucket in ("billed", "topay") else f"{date_f} DESC"
     rows = frappe.db.sql(
-        f"""SELECT name, supplier, IFNULL(supplier_name, supplier) AS supplier_name,
+        f"""SELECT name, supplier, {_vendor_name(f"`tab{dt}`")} AS supplier_name,
                    {date_f} AS date, {due_f} AS due, {val} AS value,
                    {prog} AS progress, status,
                    COUNT(*) OVER() AS _cnt, ROUND(SUM({val}) OVER()) AS _val
@@ -391,7 +402,8 @@ def get_purchase_doc(name=None, doctype=None):
               "qty": flt(it.qty), "rate": flt(it.rate), "amount": flt(it.amount)} for it in doc.items[:200]]
     header = {
         "name": doc.name, "doctype": dt, "supplier": doc.supplier,
-        "supplier_name": doc.get("supplier_name") or doc.supplier,
+        "supplier_name": frappe.db.get_value("Supplier", doc.supplier, "supplier_name")
+        or doc.get("supplier_name") or doc.supplier,
         "date": str(doc.get("posting_date") or doc.get("transaction_date") or ""),
         "due": str(doc.get("due_date") or doc.get("schedule_date") or ""),
         "status": doc.get("status") or "", "net": flt(doc.get("net_total")),
@@ -1724,7 +1736,8 @@ def list_purchase_orders(company=None, search=None, from_date=None, to_date=None
         conds.append("po.owner = %(own)s"); params["own"] = owner
     if search:
         conds.append("(po.name LIKE %(s)s OR po.supplier LIKE %(s)s "
-                     "OR IFNULL(po.supplier_name,'') LIKE %(s)s)")
+                     "OR IFNULL(po.supplier_name,'') LIKE %(s)s "
+                     "OR po.supplier IN (SELECT vn.name FROM `tabSupplier` vn WHERE vn.supplier_name LIKE %(s)s))")
         params["s"] = f"%{search}%"
     item = (item or "").strip()
     if item:
@@ -1741,7 +1754,7 @@ def list_purchase_orders(company=None, search=None, from_date=None, to_date=None
     d = "ASC" if str(sort_dir).lower() == "asc" else "DESC"
     rows, total, s, ps = _paginate.page_query(
         "`tabPurchase Order` po", " AND ".join(conds), params,
-        "po.name, po.supplier, IFNULL(po.supplier_name, po.supplier) AS supplier_name, "
+        f"po.name, po.supplier, {_vendor_name('po')} AS supplier_name, "
         "po.transaction_date AS date, po.schedule_date, po.status, po.docstatus, "
         "po.currency AS doc_currency, po.grand_total, po.base_grand_total, "
         "ROUND(IFNULL(po.per_received,0),1) AS per_received, "
